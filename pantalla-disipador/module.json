@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "id": "pantalla-disipador",
+  "name": "Pantalla del disipador (Cooler display)",
+  "widget": "Widget.qml",
+  "panel": "Panel.qml",
+  "packages": {"required": ["python3", "systemd"]},
+  "network": false,
+  "defaultEnabled": false,
+  "defaultSection": "right",
+  "permissions": ["files", "process"]
+}
