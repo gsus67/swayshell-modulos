@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "id": "ai-team",
+  "name": "AI Team",
+  "widget": "Widget.qml",
+  "panel": "Panel.qml",
+  "packages": {
+    "required": ["python3"],
+    "optional": ["foot"]
+  },
+  "network": true,
+  "defaultEnabled": false,
+  "defaultSection": "right",
+  "permissions": ["files", "process", "network"]
+}
