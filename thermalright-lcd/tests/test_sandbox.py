@@ -227,7 +227,7 @@ class SandboxTest(unittest.TestCase):
         names = ("user", "ipc", "pid", "net", "uts")
         done = self.bash('for n in "$@"; do readlink "/proc/self/ns/$n"; done; cat /proc/self/uid_map', *names)
         lines = done.stdout.splitlines()
-        for name, inside in zip(names, lines, strict=False):
+        for name, inside in zip(names, lines):
             self.assertNotEqual(inside, os.readlink("/proc/self/ns/" + name), f"el espacio «{name}» es el de la máquina")
         self.assertEqual(len(lines), len(names) + 1, done.stdout)
         self.assertNotEqual(lines[len(names)].split(), ["0", "0", "4294967295"], "uid_map del espacio inicial")
