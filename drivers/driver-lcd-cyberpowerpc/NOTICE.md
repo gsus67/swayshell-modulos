@@ -3,6 +3,10 @@
 Omarchy Cooler LCD, author **gsus**, is licensed under **GPL-3.0-or-later**;
 see [LICENSE](LICENSE) for the GPL version 3 text.
 
+"Omarchy Cooler LCD" is the name of the original project and is kept here only
+as license attribution (author and copyright). This module is now called as in
+its `module.json` (`driver-lcd-cyberpowerpc`).
+
 - [YehanKD/csm-cooler-lcd](https://github.com/YehanKD/csm-cooler-lcd):
   reverse engineering and documentation of the CSM / Alseye / COOLMOON 0x40 HID
   protocol and the misleading 5131:2007 USB database label.

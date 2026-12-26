@@ -60,6 +60,12 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(self.manifest["id"], MODULE.name)
         self.assertRegex(self.manifest["id"], MODULE_ID)
         self.assertEqual(self.manifest["id"], "driver-lcd-cyberpowerpc")
+
+    def test_the_parent_folder_is_drivers_in_the_source_tree(self):
+        # The installed copy sits under "modules" and the trusted copy under module-trust: only the
+        # source tree is checked.
+        if MODULE.parent.name != "drivers":
+            self.skipTest(f"not the source tree (parent folder: {MODULE.parent.name})")
         self.assertEqual(MODULE.parent.name, "drivers")
 
     def test_visible_name_is_short_enough_and_the_manifest_has_no_kind(self):
@@ -285,6 +291,15 @@ class TextParityTests(unittest.TestCase):
             for key in ("log.found", "log.not_found", "log.no_permission", "log.disconnected"):
                 with self.subTest(language=language, key=key):
                     self.assertTrue(MENSAJES[language][key].startswith(names[language] + ": "), MENSAJES[language][key])
+
+    def test_the_english_log_lines_say_display_and_keep_the_permission_detail(self):
+        english = MENSAJES["en"]
+        self.assertEqual(english["log.found"], "CyberPowerPC LCD driver: display connected")
+        self.assertEqual(english["log.not_found"], "CyberPowerPC LCD driver: display not found")
+        self.assertEqual(english["log.disconnected"], "CyberPowerPC LCD driver: display disconnected")
+        self.assertTrue(english["log.no_permission"].startswith("CyberPowerPC LCD driver: no permission for the display ("))
+        self.assertIn("instalar-permisos.sh", english["log.no_permission"])
+        self.assertIn("trusted copy", english["log.no_permission"])
 
     def test_every_error_code_of_the_helper_has_a_text_in_both_languages(self):
         # The code check lives in the launcher, the rest in control.py.
