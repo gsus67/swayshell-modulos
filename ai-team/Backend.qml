@@ -1,0 +1,109 @@
+import QtQuick
+import qs.core
+import "Reply.js" as Reply
+
+Item {
+    id: backend
+
+    property var agents: []
+    property var roles: ({})
+    property var usage: ({})
+    property bool terminal: true
+    property bool configInvalid: false
+    property bool loaded: false
+    property string error: ""
+    property string notice: ""
+    property var queue: []
+    property var current: []
+    signal roleSaved(string role)
+    signal commandEnded()
+    readonly property bool usageLoading: Reply.usageLoading(runner.busy, current, queue)
+
+    readonly property string script: decodeURIComponent(
+        String(Qt.resolvedUrl("backend/ai_team.py")).replace(/^file:[/][/]/, ""))
+
+    function reset(): void {
+        error = "";
+        notice = "";
+    }
+
+    function refresh(): void {
+        reset();
+        usage = ({});
+        send(["status"]);
+        send(["usage"]);
+    }
+
+    function fail(code: string): void {
+        error = code;
+    }
+
+    function saving(role: string): bool {
+        return (runner.busy && current.length > 1 && current[0] === "set-role" && current[1] === role)
+            || queue.some(args => args[0] === "set-role" && args[1] === role);
+    }
+
+    function setRole(role: string, agent: string, model: string, effort: string): void {
+        reset();
+        send(["set-role", role, agent, model, effort]);
+    }
+
+    function openAgent(agent: string, role: string): void {
+        reset();
+        send(role === "" ? ["launch", agent] : ["launch", agent, "--role", role]);
+    }
+
+    function send(args): void {
+        queue = queue.concat([args]);
+        next();
+    }
+
+    function next(): void {
+        if (runner.busy || queue.length === 0)
+            return;
+        current = queue[0];
+        queue = queue.slice(1);
+        if (!runner.run(["-I", "-B", script].concat(current))) {
+            fail("not-started");
+            current = [];
+            commandEnded();
+            next();
+        }
+    }
+
+    function finish(code: int, data: string): void {
+        const outcome = Reply.interpret(current.length > 0 ? current[0] : "", code, data);
+        if (outcome.error !== undefined) {
+            fail(outcome.error);
+        } else {
+            if (outcome.agents !== undefined)
+                agents = outcome.agents;
+            if (outcome.roles !== undefined)
+                roles = outcome.roles;
+            if (outcome.usage !== undefined)
+                usage = outcome.usage;
+            if (outcome.terminal !== undefined)
+                terminal = outcome.terminal;
+            if (outcome.configInvalid !== undefined)
+                configInvalid = outcome.configInvalid;
+            if (outcome.loaded !== undefined)
+                loaded = outcome.loaded;
+            if (outcome.notice !== undefined)
+                notice = outcome.notice;
+            if (outcome.roles !== undefined && outcome.notice === "saved" && current.length > 1
+                    && current[0] === "set-role"
+                    && !queue.some(args => args[0] === "set-role" && args[1] === current[1]))
+                roleSaved(current[1]);
+        }
+        commandEnded();
+        next();
+    }
+
+    LocalRunner {
+        id: runner
+        executable: "/usr/bin/python3"
+        declared: true
+        timeoutMs: 30000
+        onFinished: (code, data) => backend.finish(code, data)
+    }
+}
