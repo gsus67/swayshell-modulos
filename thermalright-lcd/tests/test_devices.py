@@ -5,7 +5,7 @@ from tlcd import devices
 
 from .support import ROOT
 
-ROW = re.compile(r'\{"([0-9a-f]{4}:[0-9a-f]{4})",\s*"([^"]+)",\s*0x([0-9a-f]{4}),\s*0x([0-9a-f]{4}),\s*(\d+),\s*(\d+),', re.I)
+ROW = re.compile(r'\{"([0-9a-f]{4}:[0-9a-f]{4})",\s*"([^"]+)",\s*0x([0-9a-f]{4}),\s*0x([0-9a-f]{4}),\s*(\d+),\s*(\d+),', re.IGNORECASE)
 
 
 class DeviceTableTest(unittest.TestCase):
@@ -73,7 +73,7 @@ class DeviceTableTest(unittest.TestCase):
 
     def test_ids_are_consistent(self):
         for device in devices.DEVICES:
-            self.assertEqual(device["id"], "%04x:%04x" % (device["vendor"], device["product"]))
+            self.assertEqual(device["id"], f"{device['vendor']:04x}:{device['product']:04x}")
         self.assertEqual(len({d["id"] for d in devices.DEVICES}), len(devices.DEVICES))
 
     def test_find_is_case_insensitive(self):
@@ -86,8 +86,8 @@ class DeviceTableTest(unittest.TestCase):
         lines = [line for line in text.splitlines() if not line.startswith("#")]
         self.assertEqual(len(lines), len(devices.DEVICES))
         for device, line in zip(devices.DEVICES, lines):
-            self.assertIn('ATTR{idVendor}=="%04x"' % device["vendor"], line)
-            self.assertIn('ATTR{idProduct}=="%04x"' % device["product"], line)
+            self.assertIn(f'ATTR{{idVendor}}=="{device["vendor"]:04x}"', line)
+            self.assertIn(f'ATTR{{idProduct}}=="{device["product"]:04x}"', line)
             self.assertIn('TAG+="uaccess"', line)
         self.assertNotIn("MODE=", text)
         self.assertNotIn("0666", text)

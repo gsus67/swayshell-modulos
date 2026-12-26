@@ -4,22 +4,23 @@ import sys
 
 sys.dont_write_bytecode = True  # antes de importar el backend: nada de __pycache__ en la carpeta del módulo
 
-import contextlib  # noqa: E402
-import io  # noqa: E402
-import json  # noqa: E402
-import os  # noqa: E402
-import stat  # noqa: E402
-import subprocess  # noqa: E402
-import tempfile  # noqa: E402
-import time  # noqa: E402
-import unittest  # noqa: E402
-import uuid  # noqa: E402
-from pathlib import Path  # noqa: E402
-from unittest import mock  # noqa: E402
+import contextlib
+import io
+import json
+import os
+import stat
+import subprocess
+import tempfile
+import time
+import unittest
+import uuid
+from pathlib import Path
+from typing import ClassVar
+from unittest import mock
 
 BACKEND = Path(__file__).resolve().parents[1] / 'backend'
 sys.path.insert(0, str(BACKEND))
-import ai_team  # noqa: E402
+import ai_team
 
 CODEX = '''import json, sys, time
 from pathlib import Path
@@ -553,7 +554,7 @@ class LaunchTests(BackendCase):
         popen.assert_not_called()
         self.assertEqual(run.call_args.args[0][0], ai_team.SYSTEMD_RUN)
 
-    GRAPHICS = {'WAYLAND_DISPLAY': 'wayland-1', 'SWAYSOCK': '/run/user/1000/sway-ipc.sock', 'DISPLAY': ':0',
+    GRAPHICS: ClassVar[dict] = {'WAYLAND_DISPLAY': 'wayland-1', 'SWAYSOCK': '/run/user/1000/sway-ipc.sock', 'DISPLAY': ':0',
                 'XAUTHORITY': '/run/user/1000/xauth', 'XDG_CURRENT_DESKTOP': 'sway', 'XDG_SESSION_TYPE': 'wayland',
                 'XDG_RUNTIME_DIR': '/run/user/1000', 'DBUS_SESSION_BUS_ADDRESS': 'unix:path=/run/user/1000/bus'}
 

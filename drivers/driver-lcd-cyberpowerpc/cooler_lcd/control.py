@@ -7,10 +7,10 @@ profile and points at the installed copy of the module.
 import contextlib
 import json
 import os
-from pathlib import Path
 import shlex
 import subprocess
 import sys
+from pathlib import Path
 
 import driver_lcd as launcher
 from driver_lcd import REFUSED, ControlError
@@ -124,7 +124,7 @@ def systemctl(*arguments, check=True):
     try:
         # Fixed absolute executable, argv list and no shell: the only variable part is a fixed verb.
         reply = subprocess.run([SYSTEMCTL, "--user", *arguments], capture_output=True, text=True,  # noqa: S603
-                               timeout=TIMEOUT)
+                               timeout=TIMEOUT, check=False)
     except subprocess.TimeoutExpired:
         raise ControlError("tiempo_agotado") from None
     except OSError:

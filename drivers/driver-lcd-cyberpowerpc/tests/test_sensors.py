@@ -1,8 +1,8 @@
-from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 from cooler_lcd.protocol import Readings

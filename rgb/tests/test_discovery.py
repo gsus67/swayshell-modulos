@@ -278,9 +278,8 @@ class IdentityKeyTest(IsolatedCase):
         directory = common.secure_directory(common.config_dir())
         lock = common._key_lock(directory)
         self.addCleanup(os.close, lock)
-        with mock.patch.object(common, "LOCK_SECONDS", 0.2):
-            with self.assertRaises(RgbError) as raised:
-                common.identity_key()
+        with mock.patch.object(common, "LOCK_SECONDS", 0.2), self.assertRaises(RgbError) as raised:
+            common.identity_key()
         self.assertEqual(raised.exception.code, "key_busy")
         self.assertFalse(os.path.exists(self.key_path()))
 
@@ -381,7 +380,7 @@ class DevicesFileTest(IsolatedCase):
             '{"v":1,"enabled":{},"extra":1}',
             '{"v":1,"enabled":{"nope":true}}',
             '{"v":1,"enabled":{"usb:1234:abcd:S1":true}}',  # serie en claro
-            '{"v":1,"enabled":{"usb:1234:abcd:%s":"yes"}}' % ("a" * 64),
+            '{"v":1,"enabled":{"usb:1234:abcd:' + "a" * 64 + '":"yes"}}',
             '{"v":1,"v":1,"enabled":{}}',
             "{not json",
         )
@@ -391,7 +390,7 @@ class DevicesFileTest(IsolatedCase):
                 common.enabled_identities()
 
     def test_current_format_is_accepted(self):
-        self.write('{"v":1,"enabled":{"%s":true,"usb:1234:beef:":false}}' % self.IDENTITY)
+        self.write('{"v":1,"enabled":{"' + self.IDENTITY + '":true,"usb:1234:beef:":false}}')
         self.assertEqual(common.enabled_identities(), {self.IDENTITY})
 
     def test_saved_file_has_no_clear_serial(self):

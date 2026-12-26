@@ -332,7 +332,7 @@ def guard(fd, command):
             process_group=0,
         )
     except OSError as error:
-        sys.stderr.write("no se pudo lanzar la orden: %s\n" % error.strerror)
+        sys.stderr.write(f"no se pudo lanzar la orden: {error.strerror}\n")
         return 127
     launcher_died = False
     # Sin `poll()`: no se recoge al hijo hasta haber enviado las señales.

@@ -87,7 +87,7 @@ class BuildTest(TempHome):
         self.run_build(toolchain)
         compile_call = next(call for call in toolchain.calls if call[0] == "/fake/g++")
         self.assertIn("-std=c++17", compile_call)
-        self.assertIn("-DTLCD_VERSION=\"%s\"" % build.VERSION, compile_call)
+        self.assertIn(f"-DTLCD_VERSION=\"{build.VERSION}\"", compile_call)
         self.assertIn(str(ROOT / "src" / "engine.cpp"), compile_call)
         self.assertIn("-lfake", compile_call)
         joined = " ".join(" ".join(call) for call in toolchain.calls)
@@ -165,7 +165,7 @@ class BuildTest(TempHome):
     def test_failed_self_test_message_carries_every_line_the_engine_printed(self):
         # El motor explica cada comprobación fallida en stderr; la primera queda muy
         # por encima de los últimos 600 caracteres y aun así debe llegar al mensaje.
-        lines = ["FAIL: comprobación %02d -> «%s»" % (number, "x" * 60) for number in range(30)]
+        lines = [f"FAIL: comprobación {number:02d} -> «{'x' * 60}»" for number in range(30)]
         error = "\n".join(lines) + "\nFAIL: self-test: 30 check(s) failed, each one listed above\n"
         self.assertGreater(len(error), 1800)
         result = self.run_build(FakeToolchain(self_test_output="FAIL\n", self_test_error=error, self_test_code=1))
@@ -200,10 +200,10 @@ class BuildTest(TempHome):
         # Pasó el tiempo: el motor se corta, pero lo que alcanzó a escribir (en stderr y
         # en stdout, como bytes) llega al mensaje junto con la causa.
         result = self.run_build(FakeToolchain(hang_on="engine", hang_output=b"hecho: geometria\n",
-                                              hang_error="FAIL: una comprobacion -> «x»\n".encode("utf-8")))
+                                              hang_error="FAIL: una comprobacion -> «x»\n".encode()))
         self.assertFalse(result["ok"])
         self.assertIn("La autocomprobación del motor falló.", result["message"])
-        self.assertIn("Se agotó el tiempo (%d s) de la orden:" % build.TIMEOUT, result["message"])
+        self.assertIn(f"Se agotó el tiempo ({build.TIMEOUT} s) de la orden:", result["message"])
         self.assertIn("--self-test", result["message"])
         self.assertIn("FAIL: una comprobacion -> «x»", result["message"])
         self.assertIn("hecho: geometria", result["message"])
@@ -236,7 +236,7 @@ class BuildTest(TempHome):
         os.environ["LC_ALL"] = "en_US.UTF-8"
         result = self.run_build(FakeToolchain(hang_on="engine", hang_error=b"FAIL: x\n"))
         self.assertIn("The engine self-test failed.", result["message"])
-        self.assertIn("The command timed out (%d s):" % build.TIMEOUT, result["message"])
+        self.assertIn(f"The command timed out ({build.TIMEOUT} s):", result["message"])
         self.assertIn("FAIL: x", result["message"])
 
     def test_failed_self_test_message_follows_language(self):

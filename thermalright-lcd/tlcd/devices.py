@@ -24,6 +24,6 @@ def udev_rules():
     """Texto de la regla udev: una línea uaccess por modelo de la tabla."""
     lines = ["# thermalright-lcd (swayshell): acceso a la pantalla para el usuario con sesión activa."]
     for device in DEVICES:
-        lines.append('SUBSYSTEM=="usb", ATTR{idVendor}=="%04x", ATTR{idProduct}=="%04x", TAG+="uaccess"'
-                     % (device["vendor"], device["product"]))
+        lines.append(f'SUBSYSTEM=="usb", ATTR{{idVendor}}=="{device["vendor"]:04x}", '
+                     f'ATTR{{idProduct}}=="{device["product"]:04x}", TAG+="uaccess"')
     return "\n".join(lines) + "\n"

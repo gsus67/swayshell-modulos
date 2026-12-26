@@ -20,6 +20,7 @@ import subprocess
 import sys
 import time
 
+from . import relay, usb
 from .common import (
     HOST,
     PORT,
@@ -32,7 +33,6 @@ from .common import (
     secure_directory,
     state_dir,
 )
-from . import relay, usb
 
 BWRAP = "/usr/bin/bwrap"
 OPENRGB = "/usr/bin/openrgb"

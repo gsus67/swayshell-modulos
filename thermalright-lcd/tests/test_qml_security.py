@@ -42,7 +42,7 @@ class QmlSecurityTest(unittest.TestCase):
             text = path.read_text(encoding="utf-8")
             for match in TEXT_OPEN.finditer(text):
                 body = block_after(text, match.end() - 1)
-                self.assertRegex(body, r"textFormat:\s*(Text|TextEdit)\.PlainText", "%s: %s sin PlainText" % (path.name, match[1]))
+                self.assertRegex(body, r"textFormat:\s*(Text|TextEdit)\.PlainText", f"{path.name}: {match[1]} sin PlainText")
 
     def test_no_rich_formats_or_links(self):
         for path in qml_files():
@@ -55,8 +55,8 @@ class QmlSecurityTest(unittest.TestCase):
 
     def test_imports_are_limited(self):
         for path in qml_files():
-            for name in re.findall(r"^import\s+([A-Za-z0-9_.]+)", path.read_text(encoding="utf-8"), re.M):
-                self.assertIn(name, ALLOWED_IMPORTS, "%s importa %s" % (path.name, name))
+            for name in re.findall(r"^import\s+([A-Za-z0-9_.]+)", path.read_text(encoding="utf-8"), re.MULTILINE):
+                self.assertIn(name, ALLOWED_IMPORTS, f"{path.name} importa {name}")
 
     def test_panel_does_not_shadow_item_state(self):
         for path in qml_files():

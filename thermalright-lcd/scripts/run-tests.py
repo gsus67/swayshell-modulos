@@ -24,7 +24,7 @@ def main(argv):
         os.execv(sys.executable, [sys.executable, "-I", "-B", *argv])  # noqa: S606  # se relanza a sí mismo con el mismo intérprete, sin shell
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(ROOT))
-    import unittest  # noqa: PLC0415  # tras fijar dont_write_bytecode
+    import unittest  # tras fijar dont_write_bytecode
 
     unittest.main(module=None, argv=[argv[0], "discover", "-s", str(ROOT / "tests"), "-t", str(ROOT), *argv[1:]])
 

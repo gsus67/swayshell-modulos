@@ -1,5 +1,4 @@
 import json
-from pathlib import Path
 import os
 import pty
 import re
@@ -8,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 import driver_lcd as launcher
 from cooler_lcd.sensors import CPU_FAN_HEADERS
@@ -105,7 +105,7 @@ class InstallScriptTests(unittest.TestCase):
         """
         environment = {"HOME": str(self.root / "home"), "PATH": "/usr/bin", "LC_ALL": language, **(extra or {})}
         return subprocess.run(["/usr/bin/bash", argument or str((module or self.trusted) / name)], env=environment,  # noqa: S603 - fixed bash, a script made by this test
-                              cwd=cwd, capture_output=True, text=True, stdin=stdin)
+                              cwd=cwd, capture_output=True, text=True, stdin=stdin, check=False)
 
     def run_setup(self, vendor="ASRock", board="B840M-C", **options):
         dmi = self.root / "sys/class/dmi/id"
@@ -176,7 +176,7 @@ class InstallScriptTests(unittest.TestCase):
             script = self.root / name
             script.write_text((MODULE / name).read_text().replace("(( EUID == 0 ))", "true"))
             result = subprocess.run(["/usr/bin/bash", str(script)], capture_output=True, text=True,  # noqa: S603 - fixed bash, a script written by this test
-                                    env={"PATH": "/usr/bin", "LC_ALL": "en_US.UTF-8"})
+                                    env={"PATH": "/usr/bin", "LC_ALL": "en_US.UTF-8"}, check=False)
             self.assertEqual(result.returncode, 1)
             self.assertIn("not as root", result.stderr)
 
@@ -449,7 +449,7 @@ class InstallScriptTests(unittest.TestCase):
             "not a digest": lambda: self.write_record(json.dumps({"sha256": "abc"}), self.state),
             "uppercase digest": lambda: self.write_record(json.dumps({"sha256": digest.upper()}), self.state),
             "two digests": lambda: self.write_record(
-                '{"sha256": "%s", "other": {"sha256": "%s"}}' % (digest, digest), self.state),
+                json.dumps({"sha256": digest, "other": {"sha256": digest}}), self.state),
             "another digest": lambda: self.write_record(json.dumps({"sha256": other}), self.state),
             "too big": lambda: self.write_record(json.dumps({"sha256": digest, "x": "y" * 70000}), self.state),
             "a linked folder": lambda: (shutil.move(record.parent, self.root / "moved"),

@@ -4,14 +4,14 @@ import sys
 
 sys.dont_write_bytecode = True
 
-import json  # noqa: E402
-import os  # noqa: E402
-import re  # noqa: E402
-import shutil  # noqa: E402
-import subprocess  # noqa: E402
-import tempfile  # noqa: E402
-import unittest  # noqa: E402
-from pathlib import Path  # noqa: E402
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FIELDS = {'schema', 'id', 'name', 'nameKey', 'widget', 'panel', 'packages', 'network', 'defaultEnabled',
@@ -104,7 +104,7 @@ class PackageTests(unittest.TestCase):
             copy = Path(parent) / ROOT.name
             shutil.copytree(ROOT, copy, ignore=shutil.ignore_patterns('__pycache__'))
             env = {key: value for key, value in os.environ.items() if key != 'PYTHONDONTWRITEBYTECODE'}
-            done = subprocess.run([sys.executable, '-m', 'unittest', 'tests.test_module.ManifestTests'],  # noqa: S603
+            done = subprocess.run([sys.executable, '-m', 'unittest', 'tests.test_module.ManifestTests'],
                                   cwd=copy, env=env, capture_output=True, text=True, timeout=120, check=False)
             self.assertEqual(done.returncode, 0, done.stderr)
             self.assertEqual([str(p) for p in copy.rglob('__pycache__')], [])
@@ -433,10 +433,10 @@ class PlainTextTests(unittest.TestCase):
                            {'sin-plain', 'prohibido'}),
             'en un manejador': ('Text {\n    textFormat: Text.PlainText\n    onClicked: {\n        textFormat: Text.PlainText\n    }\n}\n',
                                 {'prohibido'}),
-            'instancia que lo sobrescribe': ('Item {\n    component Caption: Text {\n        textFormat: Text.PlainText\n    }\n'
-                                             '    Caption {\n        textFormat: Text.RichText\n    }\n}\n', {'prohibido'}),
-            'instancia que lo repite': ('Item {\n    component Caption: Text {\n        textFormat: Text.PlainText\n    }\n'
-                                        '    Caption {\n        textFormat: Text.PlainText\n    }\n}\n', {'prohibido'}),
+            'instancia que lo sobrescribe': (('Item {\n    component Caption: Text {\n        textFormat: Text.PlainText\n    }\n'
+                                              '    Caption {\n        textFormat: Text.RichText\n    }\n}\n'), {'prohibido'}),
+            'instancia que lo repite': (('Item {\n    component Caption: Text {\n        textFormat: Text.PlainText\n    }\n'
+                                         '    Caption {\n        textFormat: Text.PlainText\n    }\n}\n'), {'prohibido'}),
             'asignación desde JS': ('Text {\n    textFormat: Text.PlainText\n    onClicked: label.textFormat = Text.RichText\n}\n',
                                     {'prohibido'}),
             'RichText': ('Item {\n    x: Text.RichText\n}\n', {'prohibido'}),
@@ -474,18 +474,18 @@ class PlainTextTests(unittest.TestCase):
                                        {'marcador'}),
             'marcador desde JS': ('Item {\n    onX: field.placeholderText = Words.t(panel.language, "model")\n}\n', {'marcador'}),
             # (d) y tooltip: la siguiente línea con código tampoco puede continuar la llamada (misma función que (a))
-            'marcador seguido de un operador': ('Controls.TextField {\n    placeholderText: Words.t(panel.language, "model")\n'
-                                                '        + roleRow.modelData.name\n}\n', {'continua'}),
-            'marcador seguido de un ternario': ('Controls.TextField {\n    placeholderText: Words.t(panel.language, "model")\n'
-                                                '        ? a : b\n}\n', {'continua'}),
-            'marcador seguido de un acceso': ('Controls.TextField {\n    placeholderText: Words.t(panel.language, "model")\n'
-                                              '        .x\n}\n', {'continua'}),
-            'marcador seguido de una plantilla': ('Controls.TextField {\n    placeholderText: Words.t(panel.language, "model")\n'
-                                                  '        `x`\n}\n', {'continua'}),
-            'marcador seguido de un comentario de bloque': ('Controls.TextField {\n    placeholderText: Words.t(panel.language, "model")\n'
-                                                            '    /* x */ || y\n}\n', {'continua', 'comentario'}),
-            'marcador seguido tras vacías y un operador': ('Controls.TextField {\n    placeholderText: Words.t(panel.language, "model")\n\n'
-                                                           '\n    + y\n}\n', {'continua'}),
+            'marcador seguido de un operador': (('Controls.TextField {\n    placeholderText: Words.t(panel.language, "model")\n'
+                                                 '        + roleRow.modelData.name\n}\n'), {'continua'}),
+            'marcador seguido de un ternario': (('Controls.TextField {\n    placeholderText: Words.t(panel.language, "model")\n'
+                                                 '        ? a : b\n}\n'), {'continua'}),
+            'marcador seguido de un acceso': (('Controls.TextField {\n    placeholderText: Words.t(panel.language, "model")\n'
+                                               '        .x\n}\n'), {'continua'}),
+            'marcador seguido de una plantilla': (('Controls.TextField {\n    placeholderText: Words.t(panel.language, "model")\n'
+                                                   '        `x`\n}\n'), {'continua'}),
+            'marcador seguido de un comentario de bloque': (('Controls.TextField {\n    placeholderText: Words.t(panel.language, "model")\n'
+                                                             '    /* x */ || y\n}\n'), {'continua', 'comentario'}),
+            'marcador seguido tras vacías y un operador': (('Controls.TextField {\n    placeholderText: Words.t(panel.language, "model")\n\n'
+                                                            '\n    + y\n}\n'), {'continua'}),
             # tooltip: toda aparición de la palabra, en cualquier archivo y forma, es la línea propia y entera, y solo en
             # el botón de la barra (aquí, sin `bar_button`, ni la forma permitida vale)
             'tooltip propio fuera de Widget.qml': ('BarModule {\n    tooltip: ' + OWN_TOOLTIP_VALUE + '\n    hasPanel: true\n}\n',

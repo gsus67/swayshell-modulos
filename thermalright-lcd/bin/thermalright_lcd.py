@@ -1,4 +1,3 @@
-#!/usr/bin/python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Orden del módulo thermalright-lcd. Se ejecuta con `python3 -I -B`.
 
@@ -14,8 +13,8 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from tlcd import VERSION, build, client, devices, paths, service  # noqa: E402
-from tlcd.i18n import tr  # noqa: E402
+from tlcd import VERSION, build, client, devices, paths, service
+from tlcd.i18n import tr
 
 SERVICE_ACTIONS = {"start", "stop", "restart"}
 
@@ -70,7 +69,7 @@ def main(argv):
         return 0
     if action == "udev-ids" and not rest:
         for device in devices.DEVICES:
-            sys.stdout.write("%04x %04x\n" % (device["vendor"], device["product"]))
+            sys.stdout.write(f"{device['vendor']:04x} {device['product']:04x}\n")
         return 0
     return emit(usage())
 

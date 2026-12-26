@@ -51,7 +51,7 @@ def command_devices(_args):
             {
                 "id": item["id"],
                 "name": item["name"],
-                "usb": "%s:%s" % (item["vendor"], item["product"]),
+                "usb": f"{item['vendor']}:{item['product']}",
                 "enabled": item["identity"] in enabled,
                 "unique": item["unique"],
             }
@@ -115,7 +115,7 @@ def inventory(controllers, found, enabled):
         # Los textos del SDK no son de fiar: se sanean antes de salir del módulo.
         entry = {"name": display_text(controller.name) or "RGB", "writable": False, "reason": ""}
         if item is None:
-            identity = "sdk:%s:%s:%s" % (controller.name, controller.vendor, controller.location)
+            identity = f"sdk:{controller.name}:{controller.vendor}:{controller.location}"
             entry["id"] = device_id(identity)
             entry["reason"] = "unknown_usb"
         else:
@@ -208,7 +208,6 @@ def command_stop(_args):
 
 def command_serve(args):
     server.serve(port=args.port, idle=args.idle)
-    return None
 
 
 def _percent(value):
@@ -283,7 +282,7 @@ def main(argv=None):
     except OSError:
         emit({"ok": False, "error": "io_error", "detail": ""})
         return 1
-    except Exception:  # un fallo inesperado nunca debe salir como traza
+    except Exception:  # noqa: BLE001 - un fallo inesperado nunca debe salir como traza; capturarlo en bloque es el propósito
         emit({"ok": False, "error": "internal", "detail": ""})
         return 1
     if result is not None:

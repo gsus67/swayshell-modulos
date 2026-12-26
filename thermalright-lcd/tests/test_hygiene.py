@@ -27,7 +27,7 @@ class HygieneTest(unittest.TestCase):
         for path in text_files():
             text = path.read_text(encoding="utf-8").lower()
             for word in FORBIDDEN:
-                self.assertNotIn(word, text, "%s contiene «%s»" % (path.relative_to(ROOT), word))
+                self.assertNotIn(word, text, f"{path.relative_to(ROOT)} contiene «{word}»")
 
     def test_no_symlinks(self):
         for path in module_files():
@@ -59,7 +59,7 @@ class HygieneTest(unittest.TestCase):
             name = str(path.relative_to(ROOT))
             for label, pattern in PERSONAL_PATTERNS:
                 found = pattern.search(text)
-                self.assertIsNone(found, "%s: %s" % (name, label))
+                self.assertIsNone(found, f"{name}: {label}")
 
     def test_personal_patterns_detect_what_they_should(self):
         # Valores inventados, construidos por partes para que este archivo no los contenga.
@@ -91,7 +91,7 @@ class HygieneTest(unittest.TestCase):
             control = temp / "control"
             control.mkdir()
             (control / "sinproteccion.py").write_text("VALOR = 1\n", encoding="utf-8")
-            done = self.run_python(["-c", "import sys; sys.path.insert(0, %r); import sinproteccion" % str(control)], temp)
+            done = self.run_python(["-c", f"import sys; sys.path.insert(0, {str(control)!r}); import sinproteccion"], temp)
             self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
             self.assertTrue(list(control.rglob("*.pyc")), "el control no genera bytecode: la prueba no vigilaría nada")
             # La orden del módulo, sin `-B`, sobre una copia limpia: `bin/thermalright_lcd.py`
@@ -110,7 +110,7 @@ class HygieneTest(unittest.TestCase):
             imported = self.run_python(["-c", self.LIBRARY_LOADER, str(library_copy)], temp)
             self.assertEqual(imported.returncode, 0, imported.stdout + imported.stderr)
             self.assertEqual(imported.stdout.split(), ["cargadas", *self._test_module_names()])
-            self.assertEqual(self.bytecode(library_copy), ["tests/__pycache__/__init__.%s.pyc" % sys.implementation.cache_tag])
+            self.assertEqual(self.bytecode(library_copy), [f"tests/__pycache__/__init__.{sys.implementation.cache_tag}.pyc"])
             # Con `-B`, tal como se lanzan las pruebas, no queda nada.
             guarded_copy = self.fresh_copy(temp / "con-B")
             guarded = self.run_python(["-B", "-c", self.LIBRARY_LOADER, str(guarded_copy)], temp)
@@ -165,7 +165,7 @@ class HygieneTest(unittest.TestCase):
         for path in module_files():
             if path.is_file():
                 self.assertIn(path.relative_to(ROOT).as_posix(), checked,
-                              "%s no lo revisan las pruebas de higiene: dale un sufijo de TEXT_SUFFIXES" % path.relative_to(ROOT))
+                              f"{path.relative_to(ROOT)} no lo revisan las pruebas de higiene: dale un sufijo de TEXT_SUFFIXES")
 
     def test_the_text_tests_notice_a_forbidden_word_in_a_file_without_suffix(self):
         # Control: la vigilancia de nombres ajenos llega a un archivo sin sufijo.

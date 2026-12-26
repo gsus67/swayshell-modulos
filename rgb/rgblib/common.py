@@ -229,7 +229,7 @@ def usb_identity(vendor, product, serial, key=None):
     if serial:
         key = identity_key() if key is None else key
         digest = hmac.new(key, serial.encode("utf-8"), hashlib.sha256).hexdigest()
-    return "usb:%s:%s:%s" % (vendor, product, digest)
+    return f"usb:{vendor}:{product}:{digest}"
 
 
 def secure_directory(path):

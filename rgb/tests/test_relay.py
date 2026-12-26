@@ -380,7 +380,7 @@ class RelayTest(unittest.TestCase):
         self.assertTrue(wait_until_gone(grand_pid))
 
     def test_stop_reaches_a_grandchild_that_outlived_its_parent(self):
-        child, (child_pid, grand_pid) = spawn_tree(self, self.directory, "exit")
+        child, (_child_pid, grand_pid) = spawn_tree(self, self.directory, "exit")
         # El hijo ya terminó, pero NO se recoge: así su número de grupo sigue
         # reservado y el nieto, que sigue en ese grupo, recibe la señal.
         self.assertTrue(relay.wait_exit(child, 10))
