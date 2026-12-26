@@ -1,6 +1,7 @@
 """Static checks of the module package: manifest, installer limits, texts, QML and Python rules."""
 import ast
 import json
+import os
 import re
 import shutil
 import stat
@@ -24,6 +25,18 @@ MAX_FILES, MAX_DIRECTORIES, MAX_DEPTH, MAX_BYTES = 500, 500, 8, 5 * 1024 * 1024
 # Words spelled in pieces so this file does not contain them either.
 FOREIGN = ["omar" + "chy", "hypr" + "land", "pac" + "man", "ubu" + "ntu", "deb" + "ian", "arch" + "linux",
            "nix" + "os", "apt" + "-get", "yay" + " -S"]
+
+
+def is_source_tree_top(top):
+    """True when the git top level is the swayshell-modulos checkout (README.md or NOTICE.md naming swayshell)."""
+    for name in ("README.md", "NOTICE.md"):
+        try:
+            with open(top / name, encoding="utf-8", errors="replace") as handle:
+                if "swayshell" in handle.readline().lower():
+                    return True
+        except OSError:
+            continue
+    return False
 
 
 def module_files():
@@ -63,22 +76,30 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(self.manifest["id"], "driver-lcd-cyberpowerpc")
 
     def test_the_parent_folder_is_drivers_in_the_source_tree(self):
-        # The source tree is a git checkout whose top level is two folders above the module
-        # (repository/drivers/<module>) and that has its own "drivers" folder. An installed copy
-        # (for instance under ~/.config/swayshell, which may itself be a git repository) does not
-        # satisfy both conditions, so it is skipped instead of failing.
+        # The source tree is the swayshell-modulos checkout: a git repository whose top level has a
+        # README.md or NOTICE.md naming swayshell on its first line and that holds this module's own
+        # manifest. Wherever that is true the module must sit at <top>/drivers/<module>, so a module
+        # moved to the repository root or to another depth fails. An installed copy (for instance
+        # under ~/.config/swayshell, even inside a dotfiles repository) is not the source tree and
+        # is skipped.
         git = shutil.which("git")
         if git is None:
             self.skipTest("git is not installed: cannot tell whether this is the source tree")
+        # Git must answer for the repository that contains the module, not for one chosen through GIT_* variables.
+        env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
         try:
             top = subprocess.run([git, "rev-parse", "--show-toplevel"], cwd=MODULE, check=True,  # noqa: S603 - fixed git from shutil.which, fixed arguments, no shell
-                                 capture_output=True, text=True, timeout=30).stdout.strip()
+                                 capture_output=True, text=True, timeout=30, env=env).stdout.strip()
+            listed = subprocess.run([git, "ls-files", "--cached", "--others", "--exclude-standard", "--", "module.json"],  # noqa: S603 - fixed git from shutil.which, fixed arguments, no shell
+                                    cwd=MODULE, check=True, capture_output=True, text=True, timeout=30, env=env).stdout.strip()
         except (OSError, subprocess.SubprocessError):
             self.skipTest("git cannot tell the repository top level: not the source tree")
-        root = MODULE.parents[1]
-        if Path(top).resolve() != root or not (root / "drivers").is_dir():
-            self.skipTest(f"not the source tree (git top level {top!r}, expected {str(root)!r} with a drivers folder)")
-        self.assertEqual(MODULE.parent.name, "drivers")
+        if not top or listed != "module.json":
+            self.skipTest("the manifest is not part of a git repository: not the source tree")
+        top_path = Path(top).resolve()
+        if not is_source_tree_top(top_path):
+            self.skipTest(f"not the source tree (git top level {top!r} has no swayshell-modulos README.md or NOTICE.md)")
+        self.assertEqual(MODULE.relative_to(top_path), Path("drivers", MODULE.name))
 
     def test_visible_name_is_short_enough_and_the_manifest_has_no_kind(self):
         name = self.manifest["name"]
