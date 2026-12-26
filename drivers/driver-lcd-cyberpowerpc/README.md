@@ -1,6 +1,8 @@
-# Pantalla del disipador (módulo externo de swayshell)
+# Driver LCD del disipador CyberPowerPC (cooler LCD, USB 5131:2007)
 
-Muestra en la barra si el servicio de la pantalla del disipador está activo y permite
+Módulo externo de swayshell con identificador `driver-lcd-cyberpowerpc`.
+
+Muestra en la barra si el servicio del driver LCD CyberPowerPC está activo y permite
 activarlo o desactivarlo desde un panel. El servicio envía a la pantalla USB `5131:2007`
 la temperatura y la carga de la CPU y, si están disponibles, datos de la GPU: AMD (`amdgpu`)
 e Intel (`i915`, `xe`) por sysfs, y NVIDIA solo si ya existe `/usr/bin/nvidia-smi`.
@@ -16,12 +18,12 @@ Solo Sway y los repositorios oficiales de Fedora. Sin red y sin telemetría.
 
 ## Instalación
 
-Desde la carpeta que contiene `pantalla-disipador/`:
+Desde la raíz del repositorio `swayshell-modulos` (la carpeta del módulo es `drivers/driver-lcd-cyberpowerpc/`):
 
 ```
-swayshellctl module install ./pantalla-disipador
-swayshellctl module trust pantalla-disipador
-swayshellctl enable pantalla-disipador
+swayshellctl module install ./drivers/driver-lcd-cyberpowerpc
+swayshellctl module trust driver-lcd-cyberpowerpc
+swayshellctl enable driver-lcd-cyberpowerpc
 ```
 
 El permiso USB se concede una sola vez, desde una terminal, con un script aparte que pide
@@ -30,14 +32,14 @@ módulo, la que swayshell carga en la barra, y no desde la copia editable de tu 
 configuración:
 
 ```
-bash "${XDG_STATE_HOME:-$HOME/.local/state}/swayshell/module-trust/code/pantalla-disipador/<sha256>/instalar-permisos.sh"
+bash "${XDG_STATE_HOME:-$HOME/.local/state}/swayshell/module-trust/code/driver-lcd-cyberpowerpc/<sha256>/instalar-permisos.sh"
 ```
 
 `<sha256>` es la huella que mostró `swayshellctl module trust` (es también el valor `sha256` del
-registro `${XDG_STATE_HOME:-$HOME/.local/state}/swayshell/module-trust/pantalla-disipador.json`).
+registro `${XDG_STATE_HOME:-$HOME/.local/state}/swayshell/module-trust/driver-lcd-cyberpowerpc.json`).
 El panel muestra esta orden ya con la ruta real cuando falta el permiso; cópiala de ahí.
 
-¿Por qué no la copia de `${XDG_CONFIG_HOME:-$HOME/.config}/swayshell/modules/pantalla-disipador`?
+¿Por qué no la copia de `${XDG_CONFIG_HOME:-$HOME/.config}/swayshell/modules/driver-lcd-cyberpowerpc`?
 Porque el script llama a `sudo`, y esa copia se puede editar a mano después de autorizarla: el
 lanzador la rechaza (ver «Seguridad»), pero un script de shell que ya estás ejecutando como tú
 no pasa por esa comprobación. La copia autorizada es la que swayshell verificó.
@@ -46,8 +48,8 @@ Los dos scripts (`instalar-permisos.sh` y `desinstalar-permisos.sh`) lo comprueb
 antes de ejecutar nada (antes de cualquier `python3` y de cualquier `sudo`), solo con `bash` y
 herramientas del sistema: leen el registro de autorización (archivo normal, no enlace, modo
 0600, de hasta 64 KiB), exigen que su carpeta sea
-`module-trust/code/pantalla-disipador/<sha256 del registro>` (sin enlaces simbólicos en
-`module-trust`, en `code`, en `code/pantalla-disipador` ni en la carpeta final) y calculan la
+`module-trust/code/driver-lcd-cyberpowerpc/<sha256 del registro>` (sin enlaces simbólicos en
+`module-trust`, en `code`, en `code/driver-lcd-cyberpowerpc` ni en la carpeta final) y calculan la
 misma huella que swayshell sobre esa carpeta. Si se ejecutan desde la copia editable, desde otra copia o desde la
 autorizada con algún archivo editado, se niegan con un mensaje (y, si procede, con la orden
 correcta) y no ejecutan nada.
@@ -61,10 +63,10 @@ la ruta real, o corrígela, antes de copiar una orden.)
 
 El script:
 
-- crea la regla udev `/etc/udev/rules.d/70-pantalla-disipador-5131.rules`, que da acceso
+- crea la regla udev `/etc/udev/rules.d/70-driver-lcd-cyberpowerpc-5131.rules`, que da acceso
   (`uaccess`) únicamente al dispositivo `5131:2007` para el usuario con sesión activa;
 - solo en la placa ASRock B840M-C (comprobada en `/sys/class/dmi/id`), carga `nct6775` y lo
-  deja en `/etc/modules-load.d/pantalla-disipador-5131.conf` para leer el ventilador de la CPU.
+  deja en `/etc/modules-load.d/driver-lcd-cyberpowerpc-5131.conf` para leer el ventilador de la CPU.
 
 No instala paquetes ni toca SELinux, firewalld ni Polkit, y se niega a ejecutarse como root
 o sin terminal.
@@ -75,7 +77,7 @@ Al cargarse, el widget no ejecuta nada ni consulta nada: muestra «sin comprobar
 panel (clic en el widget) se comprueba una vez el estado del servicio y de la pantalla. Desde
 el panel:
 
-- **Activar servicio**: instala y arranca el servicio de usuario `pantalla-disipador.service`.
+- **Activar servicio**: instala y arranca el servicio de usuario `driver-lcd-cyberpowerpc.service`.
 - **Desactivar servicio**: lo para y elimina su unidad.
 - **Comprobar de nuevo**: repite la comprobación.
 
@@ -92,18 +94,22 @@ actualizarlo, pero un servicio ya en marcha no se detiene solo.
    «Instalación»):
 
    ```
-   bash "${XDG_STATE_HOME:-$HOME/.local/state}/swayshell/module-trust/code/pantalla-disipador/<sha256>/desinstalar-permisos.sh"
+   bash "${XDG_STATE_HOME:-$HOME/.local/state}/swayshell/module-trust/code/driver-lcd-cyberpowerpc/<sha256>/desinstalar-permisos.sh"
    ```
 
    El script también desactiva el servicio de usuario (con la orden `desactivar`, que importa el
    paquete desde el disco sin comprobarlo para poder funcionar tras una revocación; por eso no
-   debe lanzarse desde una copia editable) y llama a `sudo` solo si hay algo que quitar. `nct6775` sigue cargado hasta el siguiente reinicio, y el acceso a la pantalla ya
-   concedido puede durar hasta que desconectes el USB o reinicies.
+   debe lanzarse desde una copia editable) y llama a `sudo` solo si hay algo que quitar.
+   `nct6775` sigue cargado hasta el siguiente reinicio, y el acceso a la pantalla ya concedido
+   puede durar hasta que desconectes el USB o reinicies. Si no puede quitar el servicio de
+   usuario, quita igualmente la regla udev y la carga de `nct6775`, pero termina con código 1 y
+   el mensaje «Desinstalación incompleta»: en ese caso sigue los pasos manuales de la sección
+   siguiente («Si ya quitaste el módulo sin desinstalar antes») para retirar el servicio.
 3. Deshabilita y quita el módulo con `swayshellctl`:
 
    ```
-   swayshellctl disable pantalla-disipador
-   swayshellctl module remove pantalla-disipador
+   swayshellctl disable driver-lcd-cyberpowerpc
+   swayshellctl module remove driver-lcd-cyberpowerpc
    ```
 
 ### Si ya quitaste el módulo sin desinstalar antes
@@ -114,9 +120,9 @@ quita nada. Lo que el módulo dejó en tu sistema se quita a mano, con estas ór
 bloque como tu usuario; el segundo, con `sudo`):
 
 ```
-systemctl --user disable --now pantalla-disipador.service
+systemctl --user disable --now driver-lcd-cyberpowerpc.service
 case "$XDG_CONFIG_HOME" in /*) base=$XDG_CONFIG_HOME ;; *) base=$HOME/.config ;; esac
-rm -f "$base/systemd/user/pantalla-disipador.service"
+rm -f "$base/systemd/user/driver-lcd-cyberpowerpc.service"
 systemctl --user daemon-reload
 ```
 
@@ -124,7 +130,7 @@ La carpeta de configuración sigue la misma regla que el módulo: `XDG_CONFIG_HO
 ruta absoluta; si está vacía o es relativa se usa `.config` dentro de tu carpeta personal.
 
 ```
-sudo rm -f /etc/udev/rules.d/70-pantalla-disipador-5131.rules /etc/modules-load.d/pantalla-disipador-5131.conf
+sudo rm -f /etc/udev/rules.d/70-driver-lcd-cyberpowerpc-5131.rules /etc/modules-load.d/driver-lcd-cyberpowerpc-5131.conf
 sudo udevadm control --reload-rules
 sudo udevadm trigger --subsystem-match=hidraw
 ```
@@ -135,20 +141,20 @@ sigue cargado hasta el siguiente reinicio.
 ### Actualizar
 
 Desactiva el servicio (paso 1) y actualiza el módulo con
-`swayshellctl module update pantalla-disipador` (o ejecuta `swayshellctl module install` con la
-versión nueva). Después vuelve a autorizarlo con `swayshellctl module trust pantalla-disipador`,
-actívalo con `swayshellctl enable pantalla-disipador` y pulsa de nuevo «Activar servicio».
+`swayshellctl module update driver-lcd-cyberpowerpc` (o ejecuta `swayshellctl module install` con la
+versión nueva). Después vuelve a autorizarlo con `swayshellctl module trust driver-lcd-cyberpowerpc`,
+actívalo con `swayshellctl enable driver-lcd-cyberpowerpc` y pulsa de nuevo «Activar servicio».
 
 ## Seguridad
 
 - El servicio nunca corre como root: el programa se niega a arrancar con `euid` 0.
 - La unidad se genera solo al activar, con `ExecStart=/usr/bin/python3 -I -B …` apuntando a
-  `${XDG_CONFIG_HOME:-$HOME/.config}/swayshell/modules/pantalla-disipador` y con
+  `${XDG_CONFIG_HOME:-$HOME/.config}/swayshell/modules/driver-lcd-cyberpowerpc` y con
   endurecimiento (`NoNewPrivileges`,
   `ProtectSystem=strict`, `ProtectHome=read-only`, `ProtectProc=invisible`, `PrivateTmp`,
   `PrivateNetwork`, solo sockets `AF_UNIX`, `MemoryDenyWriteExecute`,
   `SystemCallFilter=@system-service`, `CapabilityBoundingSet=` vacío, etc.).
-- La comprobación de la autorización la hace el lanzador (`pantalla_disipador.py`), que usa solo
+- La comprobación de la autorización la hace el lanzador (`driver_lcd.py`), que usa solo
   la biblioteca estándar y la hace **antes de importar nada del paquete** `cooler_lcd`. Lee el
   registro de autorización de swayshell (archivo regular con modo 0600, sin enlaces) y compara
   su huella SHA-256 con la de toda la copia instalada. Lo hace en las dos órdenes que ponen el
@@ -172,7 +178,7 @@ actívalo con `swayshellctl enable pantalla-disipador` y pulsa de nuevo «Activa
   comprobación está en los propios scripts). No existe una orden que importe el paquete sin
   comprobarlo salvo esas dos.
 - La unidad lleva `ConditionPathExists=` sobre el registro de autorización de swayshell
-  (`${XDG_STATE_HOME:-$HOME/.local/state}/swayshell/module-trust/pantalla-disipador.json`): si
+  (`${XDG_STATE_HOME:-$HOME/.local/state}/swayshell/module-trust/driver-lcd-cyberpowerpc.json`): si
   actualizas, cambias o quitas el módulo, swayshell lo revoca y el servicio ya no arranca en el
   siguiente inicio de sesión. Esa misma ruta, calculada al activar, va fijada en la unidad como
   argumento de `servicio`, de modo que el servicio lee exactamente el registro que systemd

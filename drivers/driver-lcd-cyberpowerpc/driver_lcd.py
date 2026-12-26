@@ -1,4 +1,4 @@
-"""Entry point: python3 -I -B pantalla_disipador.py servicio RUTA_REGISTRO|estado|activar|desactivar.
+"""Entry point: python3 -I -B driver_lcd.py servicio RUTA_REGISTRO|estado|activar|desactivar.
 
 This file is the trust anchor of the module, so it uses only the standard library. Before it
 imports anything from the package (cooler_lcd), the commands that start or enable the service
@@ -30,7 +30,7 @@ from pathlib import Path
 import stat
 import sys
 
-MODULE_ID = "pantalla-disipador"
+MODULE_ID = "driver-lcd-cyberpowerpc"
 MAX_BYTES = 5 * 1024 * 1024  # The module installer's own size limit.
 METADATA = ".source.json"  # Installer metadata, excluded from the fingerprint like the installer does.
 TRUST_MAX_BYTES = 65536  # swayshell's own size limit for an authorization record.
@@ -42,18 +42,18 @@ ACTIONS = ("estado", "activar", "desactivar")
 # swayshell revoked the module.
 VERIFIED = ("servicio", "activar")
 # The only top-level names the verified importer serves: this launcher (the package imports it) and the package.
-VERIFIED_ROOTS = ("pantalla_disipador", "cooler_lcd")
+VERIFIED_ROOTS = ("driver_lcd", "cooler_lcd")
 
 # The texts the launcher can show before it trusts anything of the package; textos.py reuses them.
 TEXTOS = {
     "es": {
-        "uso": "Uso: pantalla_disipador.py servicio RUTA_REGISTRO|estado|activar|desactivar",
+        "uso": "Uso: driver_lcd.py servicio RUTA_REGISTRO|estado|activar|desactivar",
         "error.no_instalado": "El módulo no está instalado en el perfil del usuario.",
         "error.copia_distinta": "La copia instalada no coincide con la autorizada; vuelve a instalar y autorizar el módulo.",
         "error.no_autorizado": "El módulo no está autorizado en swayshell; autorízalo con swayshellctl module trust.",
     },
     "en": {
-        "uso": "Usage: pantalla_disipador.py servicio RECORD_PATH|estado|activar|desactivar",
+        "uso": "Usage: driver_lcd.py servicio RECORD_PATH|estado|activar|desactivar",
         "error.no_instalado": "The module is not installed in the user profile.",
         "error.copia_distinta": "The installed copy differs from the trusted one; install and trust the module again.",
         "error.no_autorizado": "The module is not trusted in swayshell; trust it with swayshellctl module trust.",

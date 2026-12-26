@@ -1,15 +1,14 @@
 #!/usr/bin/env bash
-# Paso de sistema, una sola vez: permiso USB (uaccess) para la pantalla 5131:2007 y,
-# solo en la placa ASRock B840M-C, el módulo nct6775 para leer el ventilador de la CPU.
-# Ejecútalo como tu usuario en una terminal: usa /usr/bin/sudo solo para esos pasos.
-# One-time system step: USB access (uaccess) for the 5131:2007 display and, only on the
-# ASRock B840M-C board, the nct6775 module. Run it as your user in a terminal.
-# Ejecútalo desde la copia autorizada del módulo (el panel y el README dan la orden exacta), no
-# desde la copia editable de la carpeta de configuración: usa sudo. Él mismo lo comprueba antes de
-# hacer nada: se niega si no es la copia autorizada por swayshell o si esa copia fue editada.
-# Run it from the trusted copy of the module (the panel and the README give the exact command),
-# not from the editable copy in the configuration folder: it uses sudo. It checks this itself before
-# doing anything: it refuses unless it is the copy swayshell authorized, unedited.
+# Revierte instalar-permisos.sh: quita la regla udev y la carga de nct6775, y retira el servicio
+# de usuario si existe. Ejecútalo como tu usuario en una terminal; sudo solo para quitar archivos del sistema.
+# Reverts instalar-permisos.sh: removes the udev rule and the nct6775 autoload, and the user
+# service if present. Run it as your user in a terminal; sudo only removes system files.
+# Ejecútalo desde la copia autorizada del módulo (la orden exacta está en el README): llama a
+# "desactivar", que no comprueba el código, y a sudo. Él mismo lo comprueba antes de hacer nada:
+# se niega si no es la copia autorizada por swayshell o si esa copia fue editada.
+# Run it from the trusted copy of the module (the exact command is in the README): it calls
+# "desactivar", which does not check the code, and sudo. It checks this itself before doing
+# anything: it refuses unless it is the copy swayshell authorized, unedited.
 set -euo pipefail
 
 say() {
@@ -21,6 +20,7 @@ if (( EUID == 0 )); then
       'Run it as your user, not as root: it asks for sudo only where needed.' >&2
   exit 1
 fi
+
 #>>> comprobación de la copia autorizada / trusted-copy check (el mismo bloque en los dos scripts; una prueba lo vigila)
 # Antes de cualquier python o sudo: esta carpeta debe ser la copia que swayshell autorizó, sin editar.
 # Before any python or sudo: this folder must be the copy swayshell authorized, unedited.
@@ -42,7 +42,7 @@ be() {
   printf "$format"
 }
 
-# The fingerprint swayshell records (read_tree in pantalla_disipador.py): for every file, in the order
+# The fingerprint swayshell records (read_tree in driver_lcd.py): for every file, in the order
 # of its path components, the name length (4 bytes), the name, the size (8 bytes) and the content.
 # Anything that is not a plain file or folder makes the copy different.
 tree_stream() {
@@ -85,7 +85,7 @@ else
   state_home=
 fi
 trust_root=$state_home/swayshell/module-trust
-record=$trust_root/pantalla-disipador.json
+record=$trust_root/driver-lcd-cyberpowerpc.json
 authorized=
 if [[ -n $state_home && ! -L $trust_root && ! -L $record && -f $record ]]; then
   mode=$(/usr/bin/stat -c '%a' -- "$record")
@@ -99,8 +99,8 @@ if [[ -n $state_home && ! -L $trust_root && ! -L $record && -f $record ]]; then
     fi
   fi
 fi
-trusted=$trust_root/code/pantalla-disipador/$authorized
-if [[ -z $authorized || -L $trust_root/code || -L $trust_root/code/pantalla-disipador || -L $trusted || ! -d $trusted ]]; then
+trusted=$trust_root/code/driver-lcd-cyberpowerpc/$authorized
+if [[ -z $authorized || -L $trust_root/code || -L $trust_root/code/driver-lcd-cyberpowerpc || -L $trusted || ! -d $trusted ]]; then
   deny 'Esta copia del módulo no está autorizada por swayshell (falta el registro o no es válido, o falta la copia autorizada). No se ha ejecutado nada.' \
        'This copy of the module is not authorized by swayshell (the record is missing or invalid, or the trusted copy is missing). Nothing was run.'
 fi
@@ -117,37 +117,39 @@ if ! digest=$(tree_stream "$here" | /usr/bin/sha256sum) || [[ ${digest%% *} != "
 fi
 #<<< fin de la comprobación / end of the check
 
-if [[ ! -t 0 ]]; then
-  say 'Hace falta una terminal para escribir la contraseña de sudo.' \
-      'A terminal is needed to type the sudo password.' >&2
-  exit 1
+rule_file=/etc/udev/rules.d/70-driver-lcd-cyberpowerpc-5131.rules
+modules_file=/etc/modules-load.d/driver-lcd-cyberpowerpc-5131.conf
+status=0
+
+if ! /usr/bin/python3 -I -B "$here/driver_lcd.py" desactivar > /dev/null; then
+  say 'No se pudo retirar el servicio de usuario; desactívalo desde el widget o con systemctl --user.' \
+      'The user service could not be removed; disable it from the widget or with systemctl --user.' >&2
+  status=1
 fi
 
-rule_file=/etc/udev/rules.d/70-pantalla-disipador-5131.rules
-modules_file=/etc/modules-load.d/pantalla-disipador-5131.conf
-rule='SUBSYSTEM=="hidraw", ATTRS{idVendor}=="5131", ATTRS{idProduct}=="2007", TAG+="uaccess"'
-
-temporary=$(/usr/bin/mktemp)
-trap '/usr/bin/rm -f -- "$temporary"' EXIT
-
-printf '%s\n' "$rule" > "$temporary"
-/usr/bin/sudo -- /usr/bin/install -o root -g root -m 0644 -- "$temporary" "$rule_file"
-/usr/bin/sudo -- /usr/bin/udevadm control --reload-rules
-/usr/bin/sudo -- /usr/bin/udevadm trigger --subsystem-match=hidraw
-
-# Only the board whose CPU fan header was measured; keep in sync with CPU_FAN_HEADERS in cooler_lcd/sensors.py.
-vendor=
-board=
-{ read -r vendor < /sys/class/dmi/id/board_vendor; } 2>/dev/null || true
-{ read -r board < /sys/class/dmi/id/board_name; } 2>/dev/null || true
-if [[ "$vendor" == 'ASRock' && "$board" == 'B840M-C' ]]; then
-  printf '%s\n' 'nct6775' > "$temporary"
-  /usr/bin/sudo -- /usr/bin/install -o root -g root -m 0644 -- "$temporary" "$modules_file"
-  if ! /usr/bin/sudo -- /usr/sbin/modprobe nct6775; then
-    say 'No se pudo cargar nct6775 ahora (se reintentará al arrancar). No se instala ningún paquete por su cuenta.' \
-        'Could not load nct6775 now (it will be retried at boot). No package is installed on its own.' >&2
+if [[ -e "$rule_file" || -e "$modules_file" ]]; then
+  if [[ ! -t 0 ]]; then
+    say 'Hace falta una terminal para escribir la contraseña de sudo.' \
+        'A terminal is needed to type the sudo password.' >&2
+    exit 1
   fi
 fi
+if [[ -e "$rule_file" ]]; then
+  /usr/bin/sudo -- /usr/bin/rm -f -- "$rule_file"
+  /usr/bin/sudo -- /usr/bin/udevadm control --reload-rules
+  /usr/bin/sudo -- /usr/bin/udevadm trigger --subsystem-match=hidraw
+fi
+if [[ -e "$modules_file" ]]; then
+  /usr/bin/sudo -- /usr/bin/rm -f -- "$modules_file"
+fi
 
-say 'Permiso de la pantalla configurado. Si sigue sin permiso, desconecta y vuelve a conectar el USB.' \
-    'Display access configured. If permission is still denied, unplug and replug the USB cable.'
+if (( status != 0 )); then
+  say 'Desinstalación incompleta: el servicio de usuario no se ha podido retirar (mira el mensaje anterior); la regla udev y la carga de nct6775 ya no están.' \
+      'Uninstall incomplete: the user service could not be removed (see the message above); the udev rule and the nct6775 autoload are gone.' >&2
+  say 'El acceso ya concedido a la pantalla puede seguir hasta que desconectes el USB o reinicies; la pantalla conserva los últimos valores enviados; nct6775 sigue cargado hasta reiniciar.' \
+      'The access already granted to the display may last until you unplug the USB cable or reboot; the display keeps the last values sent; nct6775 stays loaded until reboot.' >&2
+  exit "$status"
+fi
+say 'Permisos retirados. El acceso ya concedido a la pantalla puede seguir hasta que desconectes el USB o reinicies; la pantalla conserva los últimos valores enviados; nct6775 sigue cargado hasta reiniciar.' \
+    'Permissions removed. The access already granted to the display may last until you unplug the USB cable or reboot; the display keeps the last values sent; nct6775 stays loaded until reboot.'
+exit "$status"
