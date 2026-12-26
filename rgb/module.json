@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "id": "rgb",
+  "name": "Iluminación RGB",
+  "widget": "Widget.qml",
+  "panel": "Panel.qml",
+  "packages": {
+    "required": ["openrgb", "bubblewrap", "python3", "util-linux"]
+  },
+  "network": true,
+  "defaultEnabled": false,
+  "defaultSection": "right",
+  "permissions": ["files", "process", "network", "admin"]
+}
