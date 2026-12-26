@@ -76,7 +76,7 @@ class ControlTests(unittest.TestCase):
             path = self.source / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("# " + name + "\n")
-        self.installed = self.home / ".config/swayshell/modules/pantalla-disipador"
+        self.installed = self.home / ".config/swayshell/modules/driver-lcd-cyberpowerpc"
         self.installed.parent.mkdir(parents=True)
         shutil.copytree(self.source, self.installed)
         environment = patch.dict(os.environ, {"HOME": str(self.home)})
@@ -85,7 +85,7 @@ class ControlTests(unittest.TestCase):
         os.environ.pop("XDG_CONFIG_HOME", None)
         os.environ.pop("XDG_STATE_HOME", None)
         # The authorization record swayshell keeps for a trusted module.
-        self.record = self.home / ".local/state/swayshell/module-trust/pantalla-disipador.json"
+        self.record = self.home / ".local/state/swayshell/module-trust/driver-lcd-cyberpowerpc.json"
         self.record.parent.mkdir(parents=True)
         self.sha = launcher.fingerprint(self.installed)
         self.write_record({"sha256": self.sha, "permissions": {}})
@@ -94,7 +94,7 @@ class ControlTests(unittest.TestCase):
                         patch("cooler_lcd.control.send", return_value="found")):
             patcher.start()
             self.addCleanup(patcher.stop)
-        self.unit = self.home / ".config/systemd/user/pantalla-disipador.service"
+        self.unit = self.home / ".config/systemd/user/driver-lcd-cyberpowerpc.service"
 
     def write_record(self, content, mode=0o600):
         """The record as swayshell writes it: mode 0600, replaced rather than edited in place."""
@@ -141,7 +141,7 @@ class ControlTests(unittest.TestCase):
         elsewhere = self.root / "other state"
         with patch.dict(os.environ, {"XDG_STATE_HOME": str(elsewhere)}):
             text = control.unit_content(self.installed)
-        expected = elsewhere / "swayshell/module-trust/pantalla-disipador.json"
+        expected = elsewhere / "swayshell/module-trust/driver-lcd-cyberpowerpc.json"
         self.assertIn(f"ConditionPathExists={expected}\n", text)
         self.assertIn(f' servicio "{expected}"\n', text)
 
@@ -150,7 +150,7 @@ class ControlTests(unittest.TestCase):
         self.assertEqual(launcher.state_home({"XDG_STATE_HOME": "rel"}), self.home / ".local/state")
         self.assertEqual(launcher.state_home({}), self.home / ".local/state")
         self.assertEqual(launcher.trust_record({"XDG_STATE_HOME": "/x/s"}),
-                         Path("/x/s/swayshell/module-trust/pantalla-disipador.json"))
+                         Path("/x/s/swayshell/module-trust/driver-lcd-cyberpowerpc.json"))
 
     def test_unit_path_is_quoted_and_special_characters_are_escaped_or_refused(self):
         text = control.unit_content(Path("/home/a b/50%$x"))

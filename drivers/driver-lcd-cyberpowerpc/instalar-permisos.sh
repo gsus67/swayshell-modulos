@@ -85,7 +85,7 @@ else
   state_home=
 fi
 trust_root=$state_home/swayshell/module-trust
-record=$trust_root/pantalla-disipador.json
+record=$trust_root/driver-lcd-cyberpowerpc.json
 authorized=
 if [[ -n $state_home && ! -L $trust_root && ! -L $record && -f $record ]]; then
   mode=$(/usr/bin/stat -c '%a' -- "$record")
@@ -99,8 +99,8 @@ if [[ -n $state_home && ! -L $trust_root && ! -L $record && -f $record ]]; then
     fi
   fi
 fi
-trusted=$trust_root/code/pantalla-disipador/$authorized
-if [[ -z $authorized || -L $trust_root/code || -L $trust_root/code/pantalla-disipador || -L $trusted || ! -d $trusted ]]; then
+trusted=$trust_root/code/driver-lcd-cyberpowerpc/$authorized
+if [[ -z $authorized || -L $trust_root/code || -L $trust_root/code/driver-lcd-cyberpowerpc || -L $trusted || ! -d $trusted ]]; then
   deny 'Esta copia del módulo no está autorizada por swayshell (falta el registro o no es válido, o falta la copia autorizada). No se ha ejecutado nada.' \
        'This copy of the module is not authorized by swayshell (the record is missing or invalid, or the trusted copy is missing). Nothing was run.'
 fi
@@ -123,8 +123,8 @@ if [[ ! -t 0 ]]; then
   exit 1
 fi
 
-rule_file=/etc/udev/rules.d/70-pantalla-disipador-5131.rules
-modules_file=/etc/modules-load.d/pantalla-disipador-5131.conf
+rule_file=/etc/udev/rules.d/70-driver-lcd-cyberpowerpc-5131.rules
+modules_file=/etc/modules-load.d/driver-lcd-cyberpowerpc-5131.conf
 rule='SUBSYSTEM=="hidraw", ATTRS{idVendor}=="5131", ATTRS{idProduct}=="2007", TAG+="uaccess"'
 
 temporary=$(/usr/bin/mktemp)

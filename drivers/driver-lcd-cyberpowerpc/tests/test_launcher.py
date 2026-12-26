@@ -42,8 +42,8 @@ class LauncherTestCase(unittest.TestCase):
         self.home = self.root / "home"
         self.cwd = self.root / "cwd"
         self.cwd.mkdir()
-        self.copy = self.root / "home/.config/swayshell/modules/pantalla-disipador"
-        self.record = self.home / ".local/state/swayshell/module-trust/pantalla-disipador.json"
+        self.copy = self.root / "home/.config/swayshell/modules/driver-lcd-cyberpowerpc"
+        self.record = self.home / ".local/state/swayshell/module-trust/driver-lcd-cyberpowerpc.json"
         self.marker = self.root / "marker"
         self.build()
 
@@ -394,7 +394,7 @@ class PinnedRecordTests(LauncherTestCase):
     def test_the_condition_and_the_service_argument_name_the_same_record(self):
         state = self.root / "my state"
         text = self.unit(state)
-        pinned = state / "swayshell/module-trust/pantalla-disipador.json"
+        pinned = state / "swayshell/module-trust/driver-lcd-cyberpowerpc.json"
         self.assertIn(f"ConditionPathExists={pinned}\n", text)
         command = self.service_command(text)
         self.assertEqual(command[-2:], ["servicio", str(pinned)])
@@ -407,10 +407,10 @@ class PinnedRecordTests(LauncherTestCase):
 
     def test_the_service_reads_the_pinned_record_whatever_state_directory_it_finds_in_its_environment(self):
         state = self.root / "my state"
-        pinned = state / "swayshell/module-trust/pantalla-disipador.json"
+        pinned = state / "swayshell/module-trust/driver-lcd-cyberpowerpc.json"
         text = self.unit(state)
         other_home = self.root / "other home"
-        default = other_home / ".local/state/swayshell/module-trust/pantalla-disipador.json"
+        default = other_home / ".local/state/swayshell/module-trust/driver-lcd-cyberpowerpc.json"
         self.record.unlink()
 
         self.authorize(pinned)
@@ -480,8 +480,8 @@ class PermissionCommandTests(unittest.TestCase):
         self.home = self.root / "home"
         self.cwd = self.root / "cwd"
         self.cwd.mkdir()
-        self.config = self.home / ".config/swayshell/modules/pantalla-disipador"
-        self.record = self.home / ".local/state/swayshell/module-trust/pantalla-disipador.json"
+        self.config = self.home / ".config/swayshell/modules/driver-lcd-cyberpowerpc"
+        self.record = self.home / ".local/state/swayshell/module-trust/driver-lcd-cyberpowerpc.json"
         systemctl = self.root / "systemctl"
         systemctl.write_text('#!/bin/bash\nprintf "LoadState=not-found\\nActiveState=inactive\\n"\nexit 0\n')
         systemctl.chmod(0o700)
@@ -495,7 +495,7 @@ class PermissionCommandTests(unittest.TestCase):
             'sys_root=Path("/sys"), dev_root=Path("/dev")',
             f'sys_root=Path("{self.root}/sys"), dev_root=Path("{self.root}/dev")'))
         digest = launcher.fingerprint(staging)
-        self.authorized = self.home / ".local/state/swayshell/module-trust/code/pantalla-disipador" / digest
+        self.authorized = self.home / ".local/state/swayshell/module-trust/code/driver-lcd-cyberpowerpc" / digest
         self.authorized.parent.mkdir(parents=True)
         staging.rename(self.authorized)
         # The editable copy is another tree: its permissions script is not the authorized one.

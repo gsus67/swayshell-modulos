@@ -30,7 +30,7 @@ from pathlib import Path
 import stat
 import sys
 
-MODULE_ID = "pantalla-disipador"
+MODULE_ID = "driver-lcd-cyberpowerpc"
 MAX_BYTES = 5 * 1024 * 1024  # The module installer's own size limit.
 METADATA = ".source.json"  # Installer metadata, excluded from the fingerprint like the installer does.
 TRUST_MAX_BYTES = 65536  # swayshell's own size limit for an authorization record.

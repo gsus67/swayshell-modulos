@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "id": "pantalla-disipador",
-  "name": "Pantalla del disipador (Cooler display)",
+  "id": "driver-lcd-cyberpowerpc",
+  "name": "Driver de la pantalla LCD del disipador CyberPowerPC (USB 5131:2007)",
   "widget": "Widget.qml",
   "panel": "Panel.qml",
   "packages": {"required": ["python3", "systemd"]},

@@ -1,10 +1,19 @@
 # Módulos de swayshell
 
-Un solo repositorio para varios módulos externos de swayshell, una carpeta por módulo:
+Un solo repositorio para varios módulos externos de swayshell, una carpeta por módulo. Los
+módulos normales están en la raíz; los controladores de hardware están en `drivers/`:
 
     <id-del-modulo>/
         module.json
         ...
+    drivers/
+        <id-del-driver>/
+            module.json
+            ...
+
+Controladores disponibles:
+
+- `drivers/driver-lcd-cyberpowerpc`: driver de la pantalla LCD del disipador CyberPowerPC (USB 5131:2007).
 
 El formato del manifiesto y la autorización están descritos en `docs/MODULOS-EXTERNOS.md` de swayshell.
 
@@ -14,5 +23,12 @@ El formato del manifiesto y la autorización están descritos en `docs/MODULOS-E
     swayshellctl module install ./swayshell-modulos/<id-del-modulo>
     swayshellctl module trust <id-del-modulo>
     swayshellctl enable <id-del-modulo>
+
+Para un controlador, la ruta incluye `drivers/`; el id que se autoriza y se habilita es el de la
+carpeta del driver, sin `drivers/`:
+
+    swayshellctl module install ./swayshell-modulos/drivers/driver-lcd-cyberpowerpc
+    swayshellctl module trust driver-lcd-cyberpowerpc
+    swayshellctl enable driver-lcd-cyberpowerpc
 
 Instalado así, para actualizarlo se hace `git pull` y se vuelve a instalar.

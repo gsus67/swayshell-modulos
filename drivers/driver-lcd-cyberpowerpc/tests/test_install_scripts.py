@@ -13,8 +13,8 @@ import pantalla_disipador as launcher
 from cooler_lcd.sensors import CPU_FAN_HEADERS
 
 MODULE = Path(__file__).resolve().parent.parent
-MODULES_CONF = "etc/modules-load.d/pantalla-disipador-5131.conf"
-UDEV_RULE = "etc/udev/rules.d/70-pantalla-disipador-5131.rules"
+MODULES_CONF = "etc/modules-load.d/driver-lcd-cyberpowerpc-5131.conf"
+UDEV_RULE = "etc/udev/rules.d/70-driver-lcd-cyberpowerpc-5131.rules"
 SCRIPTS = ("instalar-permisos.sh", "desinstalar-permisos.sh")
 INSTALL_STUB = '#!/bin/bash\ncp "${@: -2:1}" "${@: -1}"\n'
 SUDO_STUB = '#!/bin/bash\n[[ "$1" == -- ]] && shift\necho "sudo $*" >> "{log}"\nexec "$@"\n'
@@ -81,7 +81,7 @@ class InstallScriptTests(unittest.TestCase):
         """
         state = state or self.state
         digest = launcher.fingerprint(module)
-        trusted = state / "swayshell/module-trust/code/pantalla-disipador" / (folder or digest)
+        trusted = state / "swayshell/module-trust/code/driver-lcd-cyberpowerpc" / (folder or digest)
         shutil.rmtree(trusted, ignore_errors=True)
         shutil.copytree(module, trusted, symlinks=True)
         self.write_record(json.dumps({"sha256": digest}), state)
@@ -89,7 +89,7 @@ class InstallScriptTests(unittest.TestCase):
 
     @staticmethod
     def write_record(text, state, mode=0o600):
-        record = state / "swayshell/module-trust/pantalla-disipador.json"
+        record = state / "swayshell/module-trust/driver-lcd-cyberpowerpc.json"
         record.parent.mkdir(parents=True, exist_ok=True)
         record.unlink(missing_ok=True)
         record.write_text(text)
@@ -322,7 +322,7 @@ class InstallScriptTests(unittest.TestCase):
         device_file.write_text(device_file.read_text().replace(
             'sys_root=Path("/sys"), dev_root=Path("/dev")',
             f'sys_root=Path("{self.root}/sys"), dev_root=Path("{self.root}/dev")'))
-        unit = self.root / "home/.config/systemd/user/pantalla-disipador.service"
+        unit = self.root / "home/.config/systemd/user/driver-lcd-cyberpowerpc.service"
         unit.parent.mkdir(parents=True)
         unit.write_text("[Unit]\n")
         # The edits above are part of the copy swayshell authorized, so the script's own check accepts it.
@@ -332,9 +332,9 @@ class InstallScriptTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(unit.exists())
         self.assertEqual([line for line in self.commands().splitlines() if line.startswith("systemctl")],
-                         ["systemctl --user disable --now pantalla-disipador.service",
+                         ["systemctl --user disable --now driver-lcd-cyberpowerpc.service",
                           "systemctl --user daemon-reload",
-                          "systemctl --user show pantalla-disipador.service --property=LoadState,ActiveState,UnitFileState"])
+                          "systemctl --user show driver-lcd-cyberpowerpc.service --property=LoadState,ActiveState,UnitFileState"])
         self.assertNotIn("sudo", self.commands())
         self.assertEqual(list(trusted.rglob("__pycache__")), [])
 
@@ -364,7 +364,7 @@ class InstallScriptTests(unittest.TestCase):
 
     def test_the_scripts_refuse_to_run_from_the_editable_copy(self):
         # The same bytes as the authorized copy, but in the folder swayshell lets the user edit.
-        editable = self.make_module("home/.config/swayshell/modules/pantalla-disipador")
+        editable = self.make_module("home/.config/swayshell/modules/driver-lcd-cyberpowerpc")
         for name in SCRIPTS:
             for language, text in (("en_US.UTF-8", "not running from the trusted copy"),
                                    ("es_ES.UTF-8", "no se ejecuta desde la copia autorizada")):
@@ -412,7 +412,7 @@ class InstallScriptTests(unittest.TestCase):
                     self.assert_refused_untouched(result, "has been modified", f"{name} / {label}")
 
     def test_the_scripts_refuse_without_a_valid_authorization_record(self):
-        record = self.state / "swayshell/module-trust/pantalla-disipador.json"
+        record = self.state / "swayshell/module-trust/driver-lcd-cyberpowerpc.json"
         digest = launcher.fingerprint(self.trusted)
         other = "0" * 64
         cases = {
@@ -457,7 +457,7 @@ class InstallScriptTests(unittest.TestCase):
         trust = self.state / "swayshell/module-trust"
         levels = {
             "module-trust/code": (trust / "code", self.root / "moved-code"),
-            "module-trust/code/pantalla-disipador": (trust / "code/pantalla-disipador", self.root / "moved-module"),
+            "module-trust/code/driver-lcd-cyberpowerpc": (trust / "code/driver-lcd-cyberpowerpc", self.root / "moved-module"),
             "module-trust": (trust, self.root / "moved-trust"),
         }
         for name in SCRIPTS:

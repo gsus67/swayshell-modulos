@@ -59,6 +59,15 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(self.manifest["schema"], 1)
         self.assertEqual(self.manifest["id"], MODULE.name)
         self.assertRegex(self.manifest["id"], MODULE_ID)
+        self.assertEqual(self.manifest["id"], "driver-lcd-cyberpowerpc")
+        self.assertEqual(MODULE.parent.name, "drivers")
+
+    def test_visible_name_is_short_enough_and_the_manifest_has_no_kind(self):
+        name = self.manifest["name"]
+        self.assertEqual(name, "Driver de la pantalla LCD del disipador CyberPowerPC (USB 5131:2007)")
+        self.assertLessEqual(len(name), 80)
+        # swayshell does not accept the field yet.
+        self.assertNotIn("kind", self.manifest)
 
     def test_qml_entry_points_exist_and_have_valid_names(self):
         for key in ("widget", "panel"):
@@ -109,13 +118,13 @@ class PackageLimitTests(unittest.TestCase):
                 self.assertIn(word, text)
         # A cache only changes the fingerprint of the copy; it is not what exceeds the installer limits.
         self.assertNotRegex(text, r"(?i)__pycache__[^\n]*(superar|exced)")
-        for section in ("swayshellctl module install ./pantalla-disipador", "swayshellctl disable"):
+        for section in ("swayshellctl module install ./drivers/driver-lcd-cyberpowerpc", "swayshellctl disable"):
             self.assertIn(section, text)
 
     def test_readme_uninstall_and_update_use_commands_swayshellctl_really_has(self):
         text = (MODULE / "README.md").read_text()
-        for command in ("swayshellctl module remove pantalla-disipador",
-                        "swayshellctl module update pantalla-disipador"):
+        for command in ("swayshellctl module remove driver-lcd-cyberpowerpc",
+                        "swayshellctl module update driver-lcd-cyberpowerpc"):
             with self.subTest(command=command):
                 self.assertIn(command, text)
         self.assertNotIn("module --help", text)
@@ -124,25 +133,25 @@ class PackageLimitTests(unittest.TestCase):
         # Review finding 1: `module remove` deletes the authorization record, and from then on
         # desinstalar-permisos.sh refuses to run, so the README must give the manual way out.
         text = (MODULE / "README.md").read_text()
-        for command in ("systemctl --user disable --now pantalla-disipador.service",
+        for command in ("systemctl --user disable --now driver-lcd-cyberpowerpc.service",
                         'case "$XDG_CONFIG_HOME" in /*) base=$XDG_CONFIG_HOME ;; *) base=$HOME/.config ;; esac',
-                        'rm -f "$base/systemd/user/pantalla-disipador.service"',
+                        'rm -f "$base/systemd/user/driver-lcd-cyberpowerpc.service"',
                         "systemctl --user daemon-reload",
-                        "sudo rm -f /etc/udev/rules.d/70-pantalla-disipador-5131.rules "
-                        "/etc/modules-load.d/pantalla-disipador-5131.conf",
+                        "sudo rm -f /etc/udev/rules.d/70-driver-lcd-cyberpowerpc-5131.rules "
+                        "/etc/modules-load.d/driver-lcd-cyberpowerpc-5131.conf",
                         "sudo udevadm control --reload-rules",
                         "sudo udevadm trigger --subsystem-match=hidraw"):
             with self.subTest(command=command):
                 self.assertIn(command, text)
         # The older form, which trusted a relative or empty XDG_CONFIG_HOME, must not come back beside the new one.
-        self.assertNotIn('rm -f "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/pantalla-disipador.service"', text)
+        self.assertNotIn('rm -f "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/driver-lcd-cyberpowerpc.service"', text)
         # The files it names are the ones the scripts and the service really use.
         uninstall = (MODULE / "desinstalar-permisos.sh").read_text()
-        self.assertIn("/etc/udev/rules.d/70-pantalla-disipador-5131.rules", uninstall)
-        self.assertIn("/etc/modules-load.d/pantalla-disipador-5131.conf", uninstall)
+        self.assertIn("/etc/udev/rules.d/70-driver-lcd-cyberpowerpc-5131.rules", uninstall)
+        self.assertIn("/etc/modules-load.d/driver-lcd-cyberpowerpc-5131.conf", uninstall)
         control_source = (MODULE / "cooler_lcd/control.py").read_text()
         self.assertIn('UNIT = MODULE_ID + ".service"', control_source)
-        self.assertIn('MODULE_ID = "pantalla-disipador"', (MODULE / "pantalla_disipador.py").read_text())
+        self.assertIn('MODULE_ID = "driver-lcd-cyberpowerpc"', (MODULE / "pantalla_disipador.py").read_text())
         self.assertRegex(text, r"(?s)module remove.{0,200}se niega")
 
     def test_paths_follow_the_xdg_variables_in_the_texts_and_the_readme(self):
@@ -159,12 +168,12 @@ class PackageLimitTests(unittest.TestCase):
         # Review finding 2: those scripts call sudo, so neither the README nor the texts may send the
         # user to the copy in the configuration folder, which can be edited after it was authorized.
         readme = (MODULE / "README.md").read_text()
-        authorized = "${XDG_STATE_HOME:-$HOME/.local/state}/swayshell/module-trust/code/pantalla-disipador/<sha256>/"
+        authorized = "${XDG_STATE_HOME:-$HOME/.local/state}/swayshell/module-trust/code/driver-lcd-cyberpowerpc/<sha256>/"
         for script in ("instalar-permisos.sh", "desinstalar-permisos.sh"):
             with self.subTest(script=script):
                 self.assertIn(f'bash "{authorized}{script}"', readme)
                 self.assertNotRegex(readme, rf"bash \"[^\"\n]*XDG_CONFIG_HOME[^\"\n]*{re.escape(script)}\"")
-                self.assertNotRegex(readme, rf"swayshell/modules/pantalla-disipador/{re.escape(script)}")
+                self.assertNotRegex(readme, rf"swayshell/modules/driver-lcd-cyberpowerpc/{re.escape(script)}")
         self.assertIn("copia autorizada", readme)
         for language in ("es", "en"):
             with self.subTest(language=language):
@@ -1028,7 +1037,7 @@ class JsBehaviourTests(unittest.TestCase):
     def test_the_permission_hint_shows_the_real_command_or_names_the_script(self):
         for language in ("es", "en"):
             table = js_table(language)
-            for command in ("bash '/data/my config/swayshell/modules/pantalla-disipador/instalar-permisos.sh'",
+            for command in ("bash '/data/my config/swayshell/modules/driver-lcd-cyberpowerpc/instalar-permisos.sh'",
                             "bash /a/b$&c/instalar-permisos.sh"):
                 with self.subTest(language=language, command=command):
                     got = self.run_js(f"Textos.permissionHint({json.dumps(command)}, {json.dumps(language)})")
@@ -1312,7 +1321,7 @@ class JsBehaviourTests(unittest.TestCase):
                 relative: thrown(function () { Lanzador.command("m", "estado"); }),
                 empty: thrown(function () { Lanzador.command("", "estado"); }),
                 missing: thrown(function () { Lanzador.command(undefined, "estado"); }),
-                plain: Lanzador.directory("file:///home/u/modulos/pantalla-disipador/"),
+                plain: Lanzador.directory("file:///home/u/modulos/driver-lcd-cyberpowerpc/"),
                 encoded: Lanzador.directory("file:///home/u/mis%20m%C3%B3dulos/x/"),
                 noSlash: Lanzador.directory("file:///home/u/x"),
                 remote: Lanzador.directory("https://example.invalid/x/"),
@@ -1327,7 +1336,7 @@ class JsBehaviourTests(unittest.TestCase):
         for case in ("relative", "empty", "missing"):
             with self.subTest(case=case):
                 self.assertEqual(got[case], "helper unavailable")
-        self.assertEqual(got["plain"], "/home/u/modulos/pantalla-disipador")
+        self.assertEqual(got["plain"], "/home/u/modulos/driver-lcd-cyberpowerpc")
         self.assertEqual(got["encoded"], "/home/u/mis módulos/x")
         self.assertEqual(got["noSlash"], "/home/u/x")
         for case in ("remote", "qrc", "malformed", "nothing"):

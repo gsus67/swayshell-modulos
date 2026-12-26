@@ -82,7 +82,7 @@ def unit_content(installed, record=None):
     record = launcher.trust_record() if record is None else record
     return "\n".join([
         "[Unit]",
-        "Description=Pantalla del disipador (USB 5131:2007)",
+        "Description=Pantalla LCD CyberPowerPC (USB 5131:2007)",
         f"ConditionPathExists={literal_path(record).replace('%', '%%')}",
         "",
         "[Service]",
