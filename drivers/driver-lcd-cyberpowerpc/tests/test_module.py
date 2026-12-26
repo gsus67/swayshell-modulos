@@ -1,9 +1,12 @@
 """Static checks of the module package: manifest, installer limits, texts, QML and Python rules."""
 import ast
 import json
+import os
 import re
+import shutil
 import stat
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -23,6 +26,19 @@ MAX_FILES, MAX_DIRECTORIES, MAX_DEPTH, MAX_BYTES = 500, 500, 8, 5 * 1024 * 1024
 # Words spelled in pieces so this file does not contain them either.
 FOREIGN = ["omar" + "chy", "hypr" + "land", "pac" + "man", "ubu" + "ntu", "deb" + "ian", "arch" + "linux",
            "nix" + "os", "apt" + "-get", "yay" + " -S"]
+
+
+# First line of the README.md at the top of the swayshell-modulos repository.
+SOURCE_README_FIRST_LINE = "# Módulos de swayshell"
+
+
+def is_source_tree_top(top):
+    """True when the git top level is the swayshell-modulos checkout (its README.md starts with the exact title)."""
+    try:
+        with open(top / "README.md", encoding="utf-8", errors="replace") as handle:
+            return handle.readline().rstrip("\r\n") == SOURCE_README_FIRST_LINE
+    except OSError:
+        return False
 
 
 def module_files():
@@ -59,6 +75,52 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(self.manifest["schema"], 1)
         self.assertEqual(self.manifest["id"], MODULE.name)
         self.assertRegex(self.manifest["id"], MODULE_ID)
+        self.assertEqual(self.manifest["id"], "driver-lcd-cyberpowerpc")
+
+    def test_the_parent_folder_is_drivers_in_the_source_tree(self):
+        # The source tree is the swayshell-modulos checkout: a git repository whose top level has a
+        # README.md whose first line is exactly "# Módulos de swayshell" and that holds this module's own
+        # manifest. Wherever that is true the module must sit at <top>/drivers/<module>, so a module
+        # moved to the repository root or to another depth fails. An installed copy (for instance
+        # under ~/.config/swayshell, even inside a dotfiles repository) is not the source tree and
+        # is skipped.
+        git = shutil.which("git")
+        if git is None:
+            self.skipTest("git is not installed: cannot tell whether this is the source tree")
+        # Git must answer for the repository that contains the module, not for one chosen through GIT_* variables.
+        env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+        try:
+            top = subprocess.run([git, "rev-parse", "--show-toplevel"], cwd=MODULE, check=True,  # noqa: S603 - fixed git from shutil.which, fixed arguments, no shell
+                                 capture_output=True, text=True, timeout=30, env=env).stdout.strip()
+            listed = subprocess.run([git, "ls-files", "--cached", "--others", "--exclude-standard", "--", "module.json"],  # noqa: S603 - fixed git from shutil.which, fixed arguments, no shell
+                                    cwd=MODULE, check=True, capture_output=True, text=True, timeout=30, env=env).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            self.skipTest("git cannot tell the repository top level: not the source tree")
+        if not top or listed != "module.json":
+            self.skipTest("the manifest is not part of a git repository: not the source tree")
+        top_path = Path(top).resolve()
+        if not is_source_tree_top(top_path):
+            self.skipTest(f"not the source tree (git top level {top!r} has no swayshell-modulos README.md)")
+        self.assertEqual(MODULE.relative_to(top_path), Path("drivers", MODULE.name))
+
+    def test_is_source_tree_top_requires_the_exact_readme_title(self):
+        cases = [("# Módulos de swayshell\n", True), ("# Módulos de swayshell", True),
+                 ("# swayshell\n", False), ("# Módulos de swayshell y más\n", False), ("", False)]
+        for first_line, expected in cases:
+            with self.subTest(first_line=first_line), tempfile.TemporaryDirectory() as folder:
+                (Path(folder) / "README.md").write_text(first_line, encoding="utf-8")
+                self.assertIs(is_source_tree_top(Path(folder)), expected)
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertFalse(is_source_tree_top(Path(folder)))
+            (Path(folder) / "NOTICE.md").write_text("# Módulos de swayshell\n", encoding="utf-8")
+            self.assertFalse(is_source_tree_top(Path(folder)))
+
+    def test_visible_name_is_short_enough_and_the_manifest_has_no_kind(self):
+        name = self.manifest["name"]
+        self.assertEqual(name, "Driver LCD del disipador CyberPowerPC (cooler LCD, USB 5131:2007)")
+        self.assertLessEqual(len(name), 80)
+        # swayshell does not accept the field yet.
+        self.assertNotIn("kind", self.manifest)
 
     def test_qml_entry_points_exist_and_have_valid_names(self):
         for key in ("widget", "panel"):
@@ -109,13 +171,13 @@ class PackageLimitTests(unittest.TestCase):
                 self.assertIn(word, text)
         # A cache only changes the fingerprint of the copy; it is not what exceeds the installer limits.
         self.assertNotRegex(text, r"(?i)__pycache__[^\n]*(superar|exced)")
-        for section in ("swayshellctl module install ./pantalla-disipador", "swayshellctl disable"):
+        for section in ("swayshellctl module install ./drivers/driver-lcd-cyberpowerpc", "swayshellctl disable"):
             self.assertIn(section, text)
 
     def test_readme_uninstall_and_update_use_commands_swayshellctl_really_has(self):
         text = (MODULE / "README.md").read_text()
-        for command in ("swayshellctl module remove pantalla-disipador",
-                        "swayshellctl module update pantalla-disipador"):
+        for command in ("swayshellctl module remove driver-lcd-cyberpowerpc",
+                        "swayshellctl module update driver-lcd-cyberpowerpc"):
             with self.subTest(command=command):
                 self.assertIn(command, text)
         self.assertNotIn("module --help", text)
@@ -124,25 +186,25 @@ class PackageLimitTests(unittest.TestCase):
         # Review finding 1: `module remove` deletes the authorization record, and from then on
         # desinstalar-permisos.sh refuses to run, so the README must give the manual way out.
         text = (MODULE / "README.md").read_text()
-        for command in ("systemctl --user disable --now pantalla-disipador.service",
+        for command in ("systemctl --user disable --now driver-lcd-cyberpowerpc.service",
                         'case "$XDG_CONFIG_HOME" in /*) base=$XDG_CONFIG_HOME ;; *) base=$HOME/.config ;; esac',
-                        'rm -f "$base/systemd/user/pantalla-disipador.service"',
+                        'rm -f "$base/systemd/user/driver-lcd-cyberpowerpc.service"',
                         "systemctl --user daemon-reload",
-                        "sudo rm -f /etc/udev/rules.d/70-pantalla-disipador-5131.rules "
-                        "/etc/modules-load.d/pantalla-disipador-5131.conf",
+                        "sudo rm -f /etc/udev/rules.d/70-driver-lcd-cyberpowerpc-5131.rules "
+                        "/etc/modules-load.d/driver-lcd-cyberpowerpc-5131.conf",
                         "sudo udevadm control --reload-rules",
                         "sudo udevadm trigger --subsystem-match=hidraw"):
             with self.subTest(command=command):
                 self.assertIn(command, text)
         # The older form, which trusted a relative or empty XDG_CONFIG_HOME, must not come back beside the new one.
-        self.assertNotIn('rm -f "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/pantalla-disipador.service"', text)
+        self.assertNotIn('rm -f "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/driver-lcd-cyberpowerpc.service"', text)
         # The files it names are the ones the scripts and the service really use.
         uninstall = (MODULE / "desinstalar-permisos.sh").read_text()
-        self.assertIn("/etc/udev/rules.d/70-pantalla-disipador-5131.rules", uninstall)
-        self.assertIn("/etc/modules-load.d/pantalla-disipador-5131.conf", uninstall)
+        self.assertIn("/etc/udev/rules.d/70-driver-lcd-cyberpowerpc-5131.rules", uninstall)
+        self.assertIn("/etc/modules-load.d/driver-lcd-cyberpowerpc-5131.conf", uninstall)
         control_source = (MODULE / "cooler_lcd/control.py").read_text()
         self.assertIn('UNIT = MODULE_ID + ".service"', control_source)
-        self.assertIn('MODULE_ID = "pantalla-disipador"', (MODULE / "pantalla_disipador.py").read_text())
+        self.assertIn('MODULE_ID = "driver-lcd-cyberpowerpc"', (MODULE / "driver_lcd.py").read_text())
         self.assertRegex(text, r"(?s)module remove.{0,200}se niega")
 
     def test_paths_follow_the_xdg_variables_in_the_texts_and_the_readme(self):
@@ -159,12 +221,12 @@ class PackageLimitTests(unittest.TestCase):
         # Review finding 2: those scripts call sudo, so neither the README nor the texts may send the
         # user to the copy in the configuration folder, which can be edited after it was authorized.
         readme = (MODULE / "README.md").read_text()
-        authorized = "${XDG_STATE_HOME:-$HOME/.local/state}/swayshell/module-trust/code/pantalla-disipador/<sha256>/"
+        authorized = "${XDG_STATE_HOME:-$HOME/.local/state}/swayshell/module-trust/code/driver-lcd-cyberpowerpc/<sha256>/"
         for script in ("instalar-permisos.sh", "desinstalar-permisos.sh"):
             with self.subTest(script=script):
                 self.assertIn(f'bash "{authorized}{script}"', readme)
                 self.assertNotRegex(readme, rf"bash \"[^\"\n]*XDG_CONFIG_HOME[^\"\n]*{re.escape(script)}\"")
-                self.assertNotRegex(readme, rf"swayshell/modules/pantalla-disipador/{re.escape(script)}")
+                self.assertNotRegex(readme, rf"swayshell/modules/driver-lcd-cyberpowerpc/{re.escape(script)}")
         self.assertIn("copia autorizada", readme)
         for language in ("es", "en"):
             with self.subTest(language=language):
@@ -250,10 +312,46 @@ class TextParityTests(unittest.TestCase):
                 self.assertTrue(english[key].strip())
                 self.assertEqual(placeholders(message), placeholders(english[key]))
 
+    def test_a_colon_is_always_followed_by_a_space_in_every_message(self):
+        # "CyberPowerPC LCD driver:connected" slipped through once: no colon may touch a letter, a digit or a
+        # closing mark. Times and ratios (12:30, 5131:2007) are digits on both sides and are allowed.
+        glued = re.compile(r":(?=[^\W\d_])")
+        tables = {f"python {language}": MENSAJES[language] for language in ("es", "en")}
+        tables.update({"qml es": js_table("es"), "qml en": js_table("en")})
+        for label, table in tables.items():
+            for key, message in table.items():
+                with self.subTest(table=label, key=key):
+                    self.assertIsNone(glued.search(message), message)
+
+    def test_the_short_name_of_the_driver_is_used_in_the_interface_in_both_languages(self):
+        names = {"es": "Driver LCD CyberPowerPC", "en": "CyberPowerPC LCD driver"}
+        for language, table in (("es", js_table("es")), ("en", js_table("en"))):
+            with self.subTest(language=language):
+                self.assertEqual(table["name"], names[language])
+                self.assertEqual(table["panel.title"], names[language])
+                for key, message in table.items():
+                    if key.startswith("tooltip."):
+                        self.assertTrue(message.startswith(names[language] + ": "), message)
+                for message in MENSAJES[language].values():
+                    self.assertNotRegex(message, r"(?i)pantalla LCD CyberPowerPC|LCD display")
+        for language in ("es", "en"):
+            for key in ("log.found", "log.not_found", "log.no_permission", "log.disconnected"):
+                with self.subTest(language=language, key=key):
+                    self.assertTrue(MENSAJES[language][key].startswith(names[language] + ": "), MENSAJES[language][key])
+
+    def test_the_english_log_lines_say_display_and_keep_the_permission_detail(self):
+        english = MENSAJES["en"]
+        self.assertEqual(english["log.found"], "CyberPowerPC LCD driver: display connected")
+        self.assertEqual(english["log.not_found"], "CyberPowerPC LCD driver: display not found")
+        self.assertEqual(english["log.disconnected"], "CyberPowerPC LCD driver: display disconnected")
+        self.assertTrue(english["log.no_permission"].startswith("CyberPowerPC LCD driver: no permission for the display ("))
+        self.assertIn("instalar-permisos.sh", english["log.no_permission"])
+        self.assertIn("trusted copy", english["log.no_permission"])
+
     def test_every_error_code_of_the_helper_has_a_text_in_both_languages(self):
         # The code check lives in the launcher, the rest in control.py.
         codes = set()
-        for name in ("pantalla_disipador.py", "cooler_lcd/control.py"):
+        for name in ("driver_lcd.py", "cooler_lcd/control.py"):
             codes |= set(re.findall(r'ControlError\("([a-z_]+)"\)', (MODULE / name).read_text()))
         self.assertLessEqual({"no_autorizado", "copia_distinta", "no_instalado", "root"}, codes)
         extra = {"salida_invalida", "arranque", "interrumpida"}  # raised by Estado.js and the widget
@@ -400,11 +498,11 @@ class QmlRuleTests(unittest.TestCase):
         self.assertIn('readonly property string moduleDirectory: Lanzador.directory(Qt.resolvedUrl("."))', source)
         self.assertIn('"directory": function () { return widget.moduleDirectory; }', source)
         self.assertEqual(source.count('"command": command'), 1)  # Only createObject's initial value of the process.
-        self.assertNotRegex(source, r"/usr/bin/python3|pantalla_disipador\.py|\"-I\"|\"-B\"")
+        self.assertNotRegex(source, r"/usr/bin/python3|driver_lcd\.py|\"-I\"|\"-B\"")
         self.assertNotRegex(source, r"\b(sh|bash)\b\s*[\",]\s*-c|\"-c\"")
         self.assertNotRegex(source, r"Quickshell\.execDetached|Qt\.openUrlExternally")
         script = (MODULE / "Lanzador.js").read_text()
-        self.assertEqual(script.count('["/usr/bin/python3", "-I", "-B", folder + "/pantalla_disipador.py", name]'), 1)
+        self.assertEqual(script.count('["/usr/bin/python3", "-I", "-B", folder + "/driver_lcd.py", name]'), 1)
 
     def test_widget_forwards_every_process_event_to_the_tested_run_logic(self):
         # What happens with those events (order, exit code, watchdog, late events, destruction) is
@@ -641,7 +739,7 @@ class WidgetGlueTests(unittest.TestCase):
         })()''' % ACTIVE_REPORT)
         self.assertEqual(got["during"], {
             "started": True, "processes": 1, "runId": 1, "launched": True, "watchdog": 30000, "timerRunning": True,
-            "interval": 30000, "command": ["/usr/bin/python3", "-I", "-B", "/m/pantalla_disipador.py", "estado"],
+            "interval": 30000, "command": ["/usr/bin/python3", "-I", "-B", "/m/driver_lcd.py", "estado"],
             "log": ["running:1:true"]})
         self.assertEqual(got["afterOutput"], {"log": ["running:1:true"], "launched": True})
         self.assertEqual(got["log"], ["running:1:true", "destroy:1"])
@@ -1028,7 +1126,7 @@ class JsBehaviourTests(unittest.TestCase):
     def test_the_permission_hint_shows_the_real_command_or_names_the_script(self):
         for language in ("es", "en"):
             table = js_table(language)
-            for command in ("bash '/data/my config/swayshell/modules/pantalla-disipador/instalar-permisos.sh'",
+            for command in ("bash '/data/my config/swayshell/modules/driver-lcd-cyberpowerpc/instalar-permisos.sh'",
                             "bash /a/b$&c/instalar-permisos.sh"):
                 with self.subTest(language=language, command=command):
                     got = self.run_js(f"Textos.permissionHint({json.dumps(command)}, {json.dumps(language)})")
@@ -1312,7 +1410,7 @@ class JsBehaviourTests(unittest.TestCase):
                 relative: thrown(function () { Lanzador.command("m", "estado"); }),
                 empty: thrown(function () { Lanzador.command("", "estado"); }),
                 missing: thrown(function () { Lanzador.command(undefined, "estado"); }),
-                plain: Lanzador.directory("file:///home/u/modulos/pantalla-disipador/"),
+                plain: Lanzador.directory("file:///home/u/modulos/driver-lcd-cyberpowerpc/"),
                 encoded: Lanzador.directory("file:///home/u/mis%20m%C3%B3dulos/x/"),
                 noSlash: Lanzador.directory("file:///home/u/x"),
                 remote: Lanzador.directory("https://example.invalid/x/"),
@@ -1321,13 +1419,13 @@ class JsBehaviourTests(unittest.TestCase):
                 nothing: Lanzador.directory(undefined)
             };
         })()''')
-        self.assertEqual(got["command"], ["/usr/bin/python3", "-I", "-B", "/home/u/m/pantalla_disipador.py", "activar"])
+        self.assertEqual(got["command"], ["/usr/bin/python3", "-I", "-B", "/home/u/m/driver_lcd.py", "activar"])
         self.assertEqual(got["unknown"], "unknown action")
         self.assertEqual(got["inherited"], "unknown action")
         for case in ("relative", "empty", "missing"):
             with self.subTest(case=case):
                 self.assertEqual(got[case], "helper unavailable")
-        self.assertEqual(got["plain"], "/home/u/modulos/pantalla-disipador")
+        self.assertEqual(got["plain"], "/home/u/modulos/driver-lcd-cyberpowerpc")
         self.assertEqual(got["encoded"], "/home/u/mis módulos/x")
         self.assertEqual(got["noSlash"], "/home/u/x")
         for case in ("remote", "qrc", "malformed", "nothing"):
@@ -1346,7 +1444,7 @@ class JsBehaviourTests(unittest.TestCase):
             }
             return state.commands;
         })()''')
-        self.assertEqual(got, {str(number): ["/usr/bin/python3", "-I", "-B", "/home/u/m/pantalla_disipador.py", name]
+        self.assertEqual(got, {str(number): ["/usr/bin/python3", "-I", "-B", "/home/u/m/driver_lcd.py", name]
                                for number, name in ((1, "estado"), (2, "activar"), (3, "desactivar"))})
 
     def test_a_module_folder_that_is_not_usable_fails_the_start_and_launches_nothing(self):
