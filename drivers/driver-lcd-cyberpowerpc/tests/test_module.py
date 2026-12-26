@@ -6,6 +6,7 @@ import re
 import shutil
 import stat
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -27,16 +28,17 @@ FOREIGN = ["omar" + "chy", "hypr" + "land", "pac" + "man", "ubu" + "ntu", "deb" 
            "nix" + "os", "apt" + "-get", "yay" + " -S"]
 
 
+# First line of the README.md at the top of the swayshell-modulos repository.
+SOURCE_README_FIRST_LINE = "# Módulos de swayshell"
+
+
 def is_source_tree_top(top):
-    """True when the git top level is the swayshell-modulos checkout (README.md or NOTICE.md naming swayshell)."""
-    for name in ("README.md", "NOTICE.md"):
-        try:
-            with open(top / name, encoding="utf-8", errors="replace") as handle:
-                if "swayshell" in handle.readline().lower():
-                    return True
-        except OSError:
-            continue
-    return False
+    """True when the git top level is the swayshell-modulos checkout (its README.md starts with the exact title)."""
+    try:
+        with open(top / "README.md", encoding="utf-8", errors="replace") as handle:
+            return handle.readline().rstrip("\r\n") == SOURCE_README_FIRST_LINE
+    except OSError:
+        return False
 
 
 def module_files():
@@ -77,7 +79,7 @@ class ManifestTests(unittest.TestCase):
 
     def test_the_parent_folder_is_drivers_in_the_source_tree(self):
         # The source tree is the swayshell-modulos checkout: a git repository whose top level has a
-        # README.md or NOTICE.md naming swayshell on its first line and that holds this module's own
+        # README.md whose first line is exactly "# Módulos de swayshell" and that holds this module's own
         # manifest. Wherever that is true the module must sit at <top>/drivers/<module>, so a module
         # moved to the repository root or to another depth fails. An installed copy (for instance
         # under ~/.config/swayshell, even inside a dotfiles repository) is not the source tree and
@@ -98,8 +100,20 @@ class ManifestTests(unittest.TestCase):
             self.skipTest("the manifest is not part of a git repository: not the source tree")
         top_path = Path(top).resolve()
         if not is_source_tree_top(top_path):
-            self.skipTest(f"not the source tree (git top level {top!r} has no swayshell-modulos README.md or NOTICE.md)")
+            self.skipTest(f"not the source tree (git top level {top!r} has no swayshell-modulos README.md)")
         self.assertEqual(MODULE.relative_to(top_path), Path("drivers", MODULE.name))
+
+    def test_is_source_tree_top_requires_the_exact_readme_title(self):
+        cases = [("# Módulos de swayshell\n", True), ("# Módulos de swayshell", True),
+                 ("# swayshell\n", False), ("# Módulos de swayshell y más\n", False), ("", False)]
+        for first_line, expected in cases:
+            with self.subTest(first_line=first_line), tempfile.TemporaryDirectory() as folder:
+                (Path(folder) / "README.md").write_text(first_line, encoding="utf-8")
+                self.assertIs(is_source_tree_top(Path(folder)), expected)
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertFalse(is_source_tree_top(Path(folder)))
+            (Path(folder) / "NOTICE.md").write_text("# Módulos de swayshell\n", encoding="utf-8")
+            self.assertFalse(is_source_tree_top(Path(folder)))
 
     def test_visible_name_is_short_enough_and_the_manifest_has_no_kind(self):
         name = self.manifest["name"]
