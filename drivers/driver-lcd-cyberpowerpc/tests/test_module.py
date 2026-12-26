@@ -33,6 +33,8 @@ FOREIGN = ["omar" + "chy", "hypr" + "land", "pac" + "man", "ubu" + "ntu", "deb" 
 SOURCE_README_FIRST_LINE = "# Módulos de swayshell"
 # Other modules the source tree holds beside this one; an installed copy does not sit among them.
 MIN_SIBLING_MODULES = 2
+# Last two path parts of the folder where swayshell keeps installed modules (<config>/swayshell/modules).
+INSTALLED_MODULES_TAIL = ("swayshell", "modules")
 
 
 def readme_has_source_title(top):
@@ -48,6 +50,10 @@ def readme_has_source_title(top):
 def is_source_tree_top(top, module_name):
     """True when the git top level is the swayshell-modulos checkout: either signal is enough.
 
+    A top that is the folder of installed modules (its path ends in swayshell/modules, e.g.
+    ~/.config/swayshell/modules kept as its own git repository) never counts, whatever its README.md and
+    modules say: it is an installed copy, not the checkout. Otherwise:
+
     1. The README.md starts with the repository title (readme_has_source_title), or
     2. there is a README.md and at least MIN_SIBLING_MODULES other modules, each with its own module.json,
        at <top>/<name>/ or <top>/drivers/<name>/.
@@ -58,6 +64,8 @@ def is_source_tree_top(top, module_name):
     instance <dotfiles>/.config/swayshell/modules/<id>) keeps its module.json deeper than those two levels
     and has no such title, so it does not count even inside a dotfiles repository.
     """
+    if top.parts[-2:] == INSTALLED_MODULES_TAIL:
+        return False
     if readme_has_source_title(top):
         return True
     if not (top / "README.md").is_file():
@@ -211,6 +219,24 @@ class ManifestTests(unittest.TestCase):
                     installed.mkdir(parents=True)
                     (installed / "module.json").write_text("{}", encoding="utf-8")
                 self.assertFalse(is_source_tree_top(top, "this"))
+
+    def test_the_installed_modules_folder_as_its_own_repository_is_not_the_source_tree(self):
+        # ~/.config/swayshell/modules can be a git repository of its own: with the right title, or with a
+        # README.md and several installed modules directly under it, it would look like the source tree.
+        for title in (True, False):
+            with self.subTest(title=title), tempfile.TemporaryDirectory() as folder:
+                top = Path(folder) / ".config" / "swayshell" / "modules"
+                top.mkdir(parents=True)
+                first = SOURCE_README_FIRST_LINE if title else "# Mis módulos"
+                (top / "README.md").write_text(first + "\n", encoding="utf-8")
+                for name in ("this", "ai-team", "rgb", "thermalright-lcd"):
+                    (top / name).mkdir()
+                    (top / name / "module.json").write_text("{}", encoding="utf-8")
+                self.assertFalse(is_source_tree_top(top, "this"))
+                # The same layout under another name is the source tree.
+                other = Path(folder) / "swayshell-modulos"
+                top.rename(other)
+                self.assertTrue(is_source_tree_top(other, "this"))
 
     def test_visible_name_is_short_enough_and_the_manifest_has_no_kind(self):
         name = self.manifest["name"]
