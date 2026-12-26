@@ -54,6 +54,21 @@ def readme_has_source_title(top):
     return unicodedata.normalize("NFC", first_line) == unicodedata.normalize("NFC", SOURCE_README_FIRST_LINE)
 
 
+def is_installed_modules_folder(top):
+    """True when `top` is the folder of installed modules: its path ends in swayshell/modules or it is the resolved one."""
+    return top.parts[-2:] == INSTALLED_MODULES_TAIL or top == installed_modules_folder()
+
+
+def not_source_tree_reason(top, module_name):
+    """Empty text when `top` is the source tree, else why it is not (the installed modules folder has its own reason)."""
+    if is_installed_modules_folder(top):
+        return (f"git top level {str(top)!r} is the folder of installed modules (swayshell/modules), "
+                "an installed copy, not the source tree")
+    if not is_source_tree_top(top, module_name):
+        return f"git top level {str(top)!r} has neither the repository title in README.md nor sibling modules"
+    return ""
+
+
 def is_source_tree_top(top, module_name):
     """True when the git top level is the swayshell-modulos checkout: either signal is enough.
 
@@ -73,7 +88,7 @@ def is_source_tree_top(top, module_name):
     instance <dotfiles>/.config/swayshell/modules/<id>) keeps its module.json deeper than those two levels
     and has no such title, so it does not count even inside a dotfiles repository.
     """
-    if top.parts[-2:] == INSTALLED_MODULES_TAIL or top == installed_modules_folder():
+    if is_installed_modules_folder(top):
         return False
     if readme_has_source_title(top):
         return True
@@ -105,8 +120,9 @@ def source_tree_top():
     if not top or listed != "module.json":
         return None, "the manifest is not part of a git repository: not the source tree"
     top_path = Path(top).resolve()
-    if not is_source_tree_top(top_path, MODULE.name):
-        return None, f"not the source tree (git top level {top!r} has neither the repository title in README.md nor sibling modules)"
+    reason = not_source_tree_reason(top_path, MODULE.name)
+    if reason:
+        return None, f"not the source tree ({reason})"
     return top_path, ""
 
 
@@ -270,6 +286,46 @@ class ManifestTests(unittest.TestCase):
                     # Without the link the same repository is the source tree.
                     (config / "swayshell" / "modules").unlink()
                     self.assertTrue(is_source_tree_top(repository, "this"))
+        finally:
+            if saved is None:
+                os.environ.pop("XDG_CONFIG_HOME", None)
+            else:
+                os.environ["XDG_CONFIG_HOME"] = saved
+
+    def test_the_skip_reason_for_the_installed_modules_folder_is_its_own(self):
+        # Even with the right title and sibling modules, the installed modules folder (by its name, or as the
+        # resolved target of a link) is skipped for being an installed copy, not for lacking title and siblings.
+        saved = os.environ.get("XDG_CONFIG_HOME")
+        try:
+            with tempfile.TemporaryDirectory() as folder:
+                root = Path(folder).resolve()
+                config = root / "config"
+                named = root / "named" / "swayshell" / "modules"
+                linked = root / "repositorio-con-otro-nombre"
+                plain = root / "plain"
+                for top in (named, linked, plain):
+                    top.mkdir(parents=True)
+                    (top / "README.md").write_text(SOURCE_README_FIRST_LINE + "\n", encoding="utf-8")
+                    for name in ("this", "ai-team", "rgb"):
+                        (top / name).mkdir()
+                        (top / name / "module.json").write_text("{}", encoding="utf-8")
+                (config / "swayshell").mkdir(parents=True)
+                (config / "swayshell" / "modules").symlink_to(linked, target_is_directory=True)
+                os.environ["XDG_CONFIG_HOME"] = str(config)
+                for top in (named, linked):
+                    with self.subTest(top=top.name):
+                        reason = not_source_tree_reason(top, "this")
+                        self.assertIn("installed modules", reason)
+                        self.assertNotIn("neither", reason)
+                        self.assertNotIn("sibling", reason)
+                self.assertEqual(not_source_tree_reason(plain, "this"), "")
+                # A folder that is not the installed one keeps the title/siblings reason.
+                (plain / "README.md").write_text("# Otro título\n", encoding="utf-8")
+                for name in ("ai-team", "rgb"):
+                    (plain / name / "module.json").unlink()
+                reason = not_source_tree_reason(plain, "this")
+                self.assertIn("neither the repository title", reason)
+                self.assertNotIn("installed modules", reason)
         finally:
             if saved is None:
                 os.environ.pop("XDG_CONFIG_HOME", None)
