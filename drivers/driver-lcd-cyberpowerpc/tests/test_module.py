@@ -62,15 +62,18 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(self.manifest["id"], "driver-lcd-cyberpowerpc")
 
     def test_the_parent_folder_is_drivers_in_the_source_tree(self):
-        # The installed copy sits under "modules" and the trusted copy under module-trust: only the
-        # source tree is checked.
-        if MODULE.parent.name != "drivers":
-            self.skipTest(f"not the source tree (parent folder: {MODULE.parent.name})")
+        # The source tree is a git checkout: .git sits beside the module (module in the repository root)
+        # or one level above (module in drivers/). The installed copy sits under "modules" and the
+        # trusted copy under module-trust, and neither has .git (the installer leaves it out), so only
+        # those are skipped.
+        candidates = [MODULE.parent] + MODULE.parents[1:2]
+        if not any((folder / ".git").exists() for folder in candidates):
+            self.skipTest(f"not the source tree (no .git in {[str(folder) for folder in candidates]})")
         self.assertEqual(MODULE.parent.name, "drivers")
 
     def test_visible_name_is_short_enough_and_the_manifest_has_no_kind(self):
         name = self.manifest["name"]
-        self.assertEqual(name, "Driver de la pantalla LCD del disipador CyberPowerPC (USB 5131:2007)")
+        self.assertEqual(name, "Driver LCD del disipador CyberPowerPC (cooler LCD, USB 5131:2007)")
         self.assertLessEqual(len(name), 80)
         # swayshell does not accept the field yet.
         self.assertNotIn("kind", self.manifest)

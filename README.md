@@ -1,7 +1,8 @@
 # Módulos de swayshell
 
 Un solo repositorio para varios módulos externos de swayshell, una carpeta por módulo. Los
-módulos normales están en la raíz; los controladores de hardware están en `drivers/`:
+módulos normales están en la raíz (por ejemplo `rgb/` y `thermalright-lcd/`); los controladores
+nuevos de hardware van en `drivers/`:
 
     <id-del-modulo>/
         module.json
@@ -13,7 +14,7 @@ módulos normales están en la raíz; los controladores de hardware están en `d
 
 Controladores disponibles:
 
-- `drivers/driver-lcd-cyberpowerpc`: driver de la pantalla LCD del disipador CyberPowerPC (USB 5131:2007).
+- `drivers/driver-lcd-cyberpowerpc`: driver LCD del disipador CyberPowerPC (cooler LCD, USB 5131:2007).
 
 El formato del manifiesto y la autorización están descritos en `docs/MODULOS-EXTERNOS.md` de swayshell.
 

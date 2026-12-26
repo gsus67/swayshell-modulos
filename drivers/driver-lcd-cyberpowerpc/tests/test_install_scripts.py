@@ -351,6 +351,23 @@ class InstallScriptTests(unittest.TestCase):
         self.assertIn("user service could not be removed", result.stderr)
         self.assertFalse((self.root / UDEV_RULE).exists())
 
+    def test_uninstall_does_not_claim_success_when_the_service_cannot_be_removed(self):
+        for language, incomplete, success in (("en_US.UTF-8", "Uninstall incomplete", "Permissions removed"),
+                                              ("es_ES.UTF-8", "Desinstalación incompleta", "Permisos retirados")):
+            with self.subTest(language=language):
+                self.stub("python3", "#!/bin/bash\nexit 1\n")
+                (self.root / UDEV_RULE).write_text("rule\n")
+                result = self.run_script("desinstalar-permisos.sh", language=language)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(incomplete, result.stderr)
+                self.assertNotIn(success, result.stdout + result.stderr)
+        # When everything works the success message is still shown, with exit status 0.
+        self.stub("python3")
+        result = self.run_script("desinstalar-permisos.sh", language="en_US.UTF-8")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Permissions removed", result.stdout)
+        self.assertNotIn("incomplete", result.stdout + result.stderr)
+
     # The scripts ask for administrator rights and `desactivar` runs unchecked code, so each one must
     # check by itself that it is the copy swayshell authorized, unedited, before any python or sudo.
 

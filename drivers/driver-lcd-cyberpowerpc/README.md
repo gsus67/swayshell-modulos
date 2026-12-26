@@ -1,4 +1,4 @@
-# Driver de la pantalla LCD del disipador CyberPowerPC (USB 5131:2007)
+# Driver LCD del disipador CyberPowerPC (cooler LCD, USB 5131:2007)
 
 Módulo externo de swayshell con identificador `driver-lcd-cyberpowerpc`.
 
