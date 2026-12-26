@@ -7,6 +7,7 @@ import shutil
 import stat
 import subprocess
 import tempfile
+import unicodedata
 import unittest
 from pathlib import Path
 
@@ -30,15 +31,99 @@ FOREIGN = ["omar" + "chy", "hypr" + "land", "pac" + "man", "ubu" + "ntu", "deb" 
 
 # First line of the README.md at the top of the swayshell-modulos repository.
 SOURCE_README_FIRST_LINE = "# Módulos de swayshell"
+# Other modules the source tree holds beside this one; an installed copy does not sit among them.
+MIN_SIBLING_MODULES = 2
+# Last two path parts of the folder where swayshell keeps installed modules (<config>/swayshell/modules).
+INSTALLED_MODULES_TAIL = ("swayshell", "modules")
 
 
-def is_source_tree_top(top):
-    """True when the git top level is the swayshell-modulos checkout (its README.md starts with the exact title)."""
+def installed_modules_folder():
+    """The resolved ${XDG_CONFIG_HOME:-~/.config}/swayshell/modules (a relative or empty XDG_CONFIG_HOME is ignored)."""
+    base = os.environ.get("XDG_CONFIG_HOME", "")
+    config = Path(base) if base.startswith("/") else Path.home() / ".config"
+    return config.joinpath(*INSTALLED_MODULES_TAIL).resolve()
+
+
+def readme_has_source_title(top):
+    """True when the README.md of `top` starts with the repository title (BOM, CRLF and NFD/NFC spelling tolerated)."""
     try:
-        with open(top / "README.md", encoding="utf-8", errors="replace") as handle:
-            return handle.readline().rstrip("\r\n") == SOURCE_README_FIRST_LINE
+        with open(top / "README.md", encoding="utf-8-sig", errors="replace") as handle:
+            first_line = handle.readline().rstrip("\r\n")
     except OSError:
         return False
+    return unicodedata.normalize("NFC", first_line) == unicodedata.normalize("NFC", SOURCE_README_FIRST_LINE)
+
+
+def is_installed_modules_folder(top):
+    """True when `top` is the folder of installed modules: its path ends in swayshell/modules or it is the resolved one."""
+    return top.parts[-2:] == INSTALLED_MODULES_TAIL or top == installed_modules_folder()
+
+
+def not_source_tree_reason(top, module_name):
+    """Empty text when `top` is the source tree, else why it is not (the installed modules folder has its own reason)."""
+    if is_installed_modules_folder(top):
+        return (f"git top level {str(top)!r} is the folder of installed modules (swayshell/modules), "
+                "an installed copy, not the source tree")
+    if not is_source_tree_top(top, module_name):
+        return f"git top level {str(top)!r} has neither the repository title in README.md nor sibling modules"
+    return ""
+
+
+def is_source_tree_top(top, module_name):
+    """True when the git top level is the swayshell-modulos checkout: either signal is enough.
+
+    A top that is the folder of installed modules (its path ends in swayshell/modules, e.g.
+    ~/.config/swayshell/modules kept as its own git repository) never counts, whatever its README.md and
+    modules say: it is an installed copy, not the checkout. The same goes for a top that is the resolved
+    ${XDG_CONFIG_HOME:-~/.config}/swayshell/modules, which a symbolic link there makes arrive under another
+    name (source_tree_top passes the resolved top). Otherwise:
+
+    1. The README.md starts with the repository title (readme_has_source_title), or
+    2. there is a README.md and at least MIN_SIBLING_MODULES other modules, each with its own module.json,
+       at <top>/<name>/ or <top>/drivers/<name>/.
+
+    A drivers/ folder is not required (git does not keep empty folders, so a module moved to the root leaves
+    none) and this module's own location is not either. Moving the module, changing the title or losing
+    siblings therefore makes the source tree checks run (and fail), never get skipped. An installed copy (for
+    instance <dotfiles>/.config/swayshell/modules/<id>) keeps its module.json deeper than those two levels
+    and has no such title, so it does not count even inside a dotfiles repository.
+    """
+    if is_installed_modules_folder(top):
+        return False
+    if readme_has_source_title(top):
+        return True
+    if not (top / "README.md").is_file():
+        return False
+    siblings = set()
+    for pattern in ("*/module.json", "drivers/*/module.json"):
+        for manifest in top.glob(pattern):
+            folder = manifest.parent
+            if manifest.is_file() and folder.name not in (module_name, "drivers"):
+                siblings.add(folder.relative_to(top))
+    return len(siblings) >= MIN_SIBLING_MODULES
+
+
+def source_tree_top():
+    """(top, "") when this module is inside the source tree checkout, else (None, reason): callers skip then."""
+    git = shutil.which("git")
+    if git is None:
+        return None, "git is not installed: cannot tell whether this is the source tree"
+    # Git must answer for the repository that contains the module, not for one chosen through GIT_* variables.
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    try:
+        top = subprocess.run([git, "rev-parse", "--show-toplevel"], cwd=MODULE, check=True,  # noqa: S603 - fixed git from shutil.which, fixed arguments, no shell
+                             capture_output=True, text=True, timeout=30, env=env).stdout.strip()
+        listed = subprocess.run([git, "ls-files", "--cached", "--others", "--exclude-standard", "--", "module.json"],  # noqa: S603 - fixed git from shutil.which, fixed arguments, no shell
+                                cwd=MODULE, check=True, capture_output=True, text=True, timeout=30, env=env).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return None, "git cannot tell the repository top level: not the source tree"
+    if not top or listed != "module.json":
+        return None, "the manifest is not part of a git repository: not the source tree"
+    top_path = Path(top).resolve()
+    reason = not_source_tree_reason(top_path, MODULE.name)
+    if reason:
+        return None, f"not the source tree ({reason})"
+    return top_path, ""
 
 
 def module_files():
@@ -78,42 +163,174 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(self.manifest["id"], "driver-lcd-cyberpowerpc")
 
     def test_the_parent_folder_is_drivers_in_the_source_tree(self):
-        # The source tree is the swayshell-modulos checkout: a git repository whose top level has a
-        # README.md whose first line is exactly "# Módulos de swayshell" and that holds this module's own
-        # manifest. Wherever that is true the module must sit at <top>/drivers/<module>, so a module
-        # moved to the repository root or to another depth fails. An installed copy (for instance
-        # under ~/.config/swayshell, even inside a dotfiles repository) is not the source tree and
-        # is skipped.
-        git = shutil.which("git")
-        if git is None:
-            self.skipTest("git is not installed: cannot tell whether this is the source tree")
-        # Git must answer for the repository that contains the module, not for one chosen through GIT_* variables.
-        env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
-        try:
-            top = subprocess.run([git, "rev-parse", "--show-toplevel"], cwd=MODULE, check=True,  # noqa: S603 - fixed git from shutil.which, fixed arguments, no shell
-                                 capture_output=True, text=True, timeout=30, env=env).stdout.strip()
-            listed = subprocess.run([git, "ls-files", "--cached", "--others", "--exclude-standard", "--", "module.json"],  # noqa: S603 - fixed git from shutil.which, fixed arguments, no shell
-                                    cwd=MODULE, check=True, capture_output=True, text=True, timeout=30, env=env).stdout.strip()
-        except (OSError, subprocess.SubprocessError):
-            self.skipTest("git cannot tell the repository top level: not the source tree")
-        if not top or listed != "module.json":
-            self.skipTest("the manifest is not part of a git repository: not the source tree")
-        top_path = Path(top).resolve()
-        if not is_source_tree_top(top_path):
-            self.skipTest(f"not the source tree (git top level {top!r} has no swayshell-modulos README.md)")
-        self.assertEqual(MODULE.relative_to(top_path), Path("drivers", MODULE.name))
+        # The source tree is the swayshell-modulos checkout, recognised by the repository title in README.md
+        # or by README.md plus sibling modules (see is_source_tree_top): one signal is enough and drivers/ is
+        # not required. Wherever that is true the module must sit at <top>/drivers/<module>, so a module
+        # moved to the repository root or to another depth fails. An installed copy (for instance under
+        # ~/.config/swayshell, even inside a dotfiles repository) is not the source tree and is skipped.
+        top, reason = source_tree_top()
+        if top is None:
+            self.skipTest(reason)
+        self.assertEqual(MODULE.relative_to(top), Path("drivers", MODULE.name))
 
-    def test_is_source_tree_top_requires_the_exact_readme_title(self):
-        cases = [("# Módulos de swayshell\n", True), ("# Módulos de swayshell", True),
-                 ("# swayshell\n", False), ("# Módulos de swayshell y más\n", False), ("", False)]
-        for first_line, expected in cases:
-            with self.subTest(first_line=first_line), tempfile.TemporaryDirectory() as folder:
-                (Path(folder) / "README.md").write_text(first_line, encoding="utf-8")
-                self.assertIs(is_source_tree_top(Path(folder)), expected)
+    def test_the_source_tree_readme_keeps_its_title(self):
+        # Fails, never skips, when the checkout's README.md stops starting with the repository title:
+        # the sibling modules alone say this is the source tree, so a changed title cannot hide the checks.
+        top, reason = source_tree_top()
+        if top is None:
+            self.skipTest(reason)
+        self.assertTrue(readme_has_source_title(top),
+                        f"the first line of {top / 'README.md'} must be {SOURCE_README_FIRST_LINE!r}")
+
+    def test_readme_title_tolerates_bom_crlf_and_decomposed_accents(self):
+        nfd = unicodedata.normalize("NFD", SOURCE_README_FIRST_LINE)
+        self.assertNotEqual(nfd, SOURCE_README_FIRST_LINE)
+        cases = [(b"# M\xc3\xb3dulos de swayshell\n", True), (b"# M\xc3\xb3dulos de swayshell", True),
+                 (b"# M\xc3\xb3dulos de swayshell\r\n", True), (b"\xef\xbb\xbf# M\xc3\xb3dulos de swayshell\n", True),
+                 ((nfd + "\n").encode(), True), (b"\xef\xbb\xbf" + (nfd + "\r\n").encode(), True),
+                 (b"# swayshell\n", False), (b"# M\xc3\xb3dulos de swayshell y m\xc3\xa1s\n", False),
+                 (b"\n# M\xc3\xb3dulos de swayshell\n", False), (b"\xff\xfe# M\xc3\xb3dulos\n", False), (b"", False)]
+        for content, expected in cases:
+            with self.subTest(content=content), tempfile.TemporaryDirectory() as folder:
+                (Path(folder) / "README.md").write_bytes(content)
+                self.assertIs(readme_has_source_title(Path(folder)), expected)
         with tempfile.TemporaryDirectory() as folder:
-            self.assertFalse(is_source_tree_top(Path(folder)))
-            (Path(folder) / "NOTICE.md").write_text("# Módulos de swayshell\n", encoding="utf-8")
-            self.assertFalse(is_source_tree_top(Path(folder)))
+            self.assertFalse(readme_has_source_title(Path(folder)))
+            (Path(folder) / "NOTICE.md").write_text(SOURCE_README_FIRST_LINE + "\n", encoding="utf-8")
+            self.assertFalse(readme_has_source_title(Path(folder)))
+
+    def test_is_source_tree_top_needs_only_one_of_title_or_siblings(self):
+        def build(folder, title=False, readme=True, siblings=("ai-team", "drivers/other"), module="drivers/this"):
+            top = Path(folder)
+            if readme:
+                first = SOURCE_README_FIRST_LINE if title else "# Otro título"
+                (top / "README.md").write_text(first + "\n", encoding="utf-8")
+            for name in (*siblings, module):
+                (top / name).mkdir(parents=True, exist_ok=True)
+                (top / name / "module.json").write_text("{}", encoding="utf-8")
+            return top
+
+        cases = {"source tree": ({}, True),
+                 "changed title, siblings": ({"siblings": ("ai-team", "rgb")}, True),
+                 "module moved to the root, no drivers/ folder": ({"module": "this", "siblings": ("ai-team", "rgb")}, True),
+                 "module at the root, right title, no siblings": ({"module": "this", "siblings": (), "title": True}, True),
+                 "right title, one sibling": ({"siblings": ("ai-team",), "title": True}, True),
+                 "right title, no siblings": ({"siblings": (), "title": True}, True),
+                 "right title, no drivers/ folder": ({"module": "this", "siblings": ("ai-team",), "title": True}, True),
+                 "changed title, only one sibling": ({"siblings": ("ai-team",)}, False),
+                 "changed title, no siblings": ({"siblings": ()}, False),
+                 "no README.md, siblings": ({"readme": False}, False)}
+        for label, (options, expected) in cases.items():
+            with self.subTest(label), tempfile.TemporaryDirectory() as folder:
+                self.assertIs(is_source_tree_top(build(folder, **options), "this"), expected)
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertFalse(is_source_tree_top(Path(folder), "this"))
+        with tempfile.TemporaryDirectory() as folder:
+            # The drivers/ folder itself never counts as a sibling module.
+            top = build(folder, siblings=("ai-team",))
+            (top / "drivers" / "module.json").write_text("{}", encoding="utf-8")
+            self.assertFalse(is_source_tree_top(top, "this"))
+
+    def test_an_installed_copy_in_a_dotfiles_repository_is_not_the_source_tree(self):
+        # <dotfiles>/.config/swayshell/modules/<id>/module.json is deeper than <top>/<n>/ and <top>/drivers/<n>/,
+        # so neither the installed copy nor the other installed modules count as siblings.
+        for readme in (None, "# Mis dotfiles\n"):
+            with self.subTest(readme=readme), tempfile.TemporaryDirectory() as folder:
+                top = Path(folder)
+                if readme:
+                    (top / "README.md").write_text(readme, encoding="utf-8")
+                for name in ("this", "ai-team", "rgb", "thermalright-lcd"):
+                    installed = top / ".config" / "swayshell" / "modules" / name
+                    installed.mkdir(parents=True)
+                    (installed / "module.json").write_text("{}", encoding="utf-8")
+                self.assertFalse(is_source_tree_top(top, "this"))
+
+    def test_the_installed_modules_folder_as_its_own_repository_is_not_the_source_tree(self):
+        # ~/.config/swayshell/modules can be a git repository of its own: with the right title, or with a
+        # README.md and several installed modules directly under it, it would look like the source tree.
+        for title in (True, False):
+            with self.subTest(title=title), tempfile.TemporaryDirectory() as folder:
+                top = Path(folder) / ".config" / "swayshell" / "modules"
+                top.mkdir(parents=True)
+                first = SOURCE_README_FIRST_LINE if title else "# Mis módulos"
+                (top / "README.md").write_text(first + "\n", encoding="utf-8")
+                for name in ("this", "ai-team", "rgb", "thermalright-lcd"):
+                    (top / name).mkdir()
+                    (top / name / "module.json").write_text("{}", encoding="utf-8")
+                self.assertFalse(is_source_tree_top(top, "this"))
+                # The same layout under another name is the source tree.
+                other = Path(folder) / "swayshell-modulos"
+                top.rename(other)
+                self.assertTrue(is_source_tree_top(other, "this"))
+
+    def test_the_installed_modules_folder_linked_to_a_repository_with_another_name_is_not_the_source_tree(self):
+        # <config>/swayshell/modules can be a symbolic link to a checkout called anything: git then reports the
+        # resolved top, whose name no longer ends in swayshell/modules.
+        saved = os.environ.get("XDG_CONFIG_HOME")
+        try:
+            for title in (True, False):
+                with self.subTest(title=title), tempfile.TemporaryDirectory() as folder:
+                    repository = Path(folder).resolve() / "repositorio-con-otro-nombre"
+                    repository.mkdir()
+                    first = SOURCE_README_FIRST_LINE if title else "# Mis módulos"
+                    (repository / "README.md").write_text(first + "\n", encoding="utf-8")
+                    for name in ("this", "ai-team", "rgb", "thermalright-lcd"):
+                        (repository / name).mkdir()
+                        (repository / name / "module.json").write_text("{}", encoding="utf-8")
+                    config = Path(folder).resolve() / "config"
+                    (config / "swayshell").mkdir(parents=True)
+                    (config / "swayshell" / "modules").symlink_to(repository, target_is_directory=True)
+                    os.environ["XDG_CONFIG_HOME"] = str(config)
+                    self.assertEqual(installed_modules_folder(), repository)
+                    self.assertFalse(is_source_tree_top(repository, "this"))
+                    # Without the link the same repository is the source tree.
+                    (config / "swayshell" / "modules").unlink()
+                    self.assertTrue(is_source_tree_top(repository, "this"))
+        finally:
+            if saved is None:
+                os.environ.pop("XDG_CONFIG_HOME", None)
+            else:
+                os.environ["XDG_CONFIG_HOME"] = saved
+
+    def test_the_skip_reason_for_the_installed_modules_folder_is_its_own(self):
+        # Even with the right title and sibling modules, the installed modules folder (by its name, or as the
+        # resolved target of a link) is skipped for being an installed copy, not for lacking title and siblings.
+        saved = os.environ.get("XDG_CONFIG_HOME")
+        try:
+            with tempfile.TemporaryDirectory() as folder:
+                root = Path(folder).resolve()
+                config = root / "config"
+                named = root / "named" / "swayshell" / "modules"
+                linked = root / "repositorio-con-otro-nombre"
+                plain = root / "plain"
+                for top in (named, linked, plain):
+                    top.mkdir(parents=True)
+                    (top / "README.md").write_text(SOURCE_README_FIRST_LINE + "\n", encoding="utf-8")
+                    for name in ("this", "ai-team", "rgb"):
+                        (top / name).mkdir()
+                        (top / name / "module.json").write_text("{}", encoding="utf-8")
+                (config / "swayshell").mkdir(parents=True)
+                (config / "swayshell" / "modules").symlink_to(linked, target_is_directory=True)
+                os.environ["XDG_CONFIG_HOME"] = str(config)
+                for top in (named, linked):
+                    with self.subTest(top=top.name):
+                        reason = not_source_tree_reason(top, "this")
+                        self.assertIn("installed modules", reason)
+                        self.assertNotIn("neither", reason)
+                        self.assertNotIn("sibling", reason)
+                self.assertEqual(not_source_tree_reason(plain, "this"), "")
+                # A folder that is not the installed one keeps the title/siblings reason.
+                (plain / "README.md").write_text("# Otro título\n", encoding="utf-8")
+                for name in ("ai-team", "rgb"):
+                    (plain / name / "module.json").unlink()
+                reason = not_source_tree_reason(plain, "this")
+                self.assertIn("neither the repository title", reason)
+                self.assertNotIn("installed modules", reason)
+        finally:
+            if saved is None:
+                os.environ.pop("XDG_CONFIG_HOME", None)
+            else:
+                os.environ["XDG_CONFIG_HOME"] = saved
 
     def test_visible_name_is_short_enough_and_the_manifest_has_no_kind(self):
         name = self.manifest["name"]
