@@ -37,6 +37,13 @@ MIN_SIBLING_MODULES = 2
 INSTALLED_MODULES_TAIL = ("swayshell", "modules")
 
 
+def installed_modules_folder():
+    """The resolved ${XDG_CONFIG_HOME:-~/.config}/swayshell/modules (a relative or empty XDG_CONFIG_HOME is ignored)."""
+    base = os.environ.get("XDG_CONFIG_HOME", "")
+    config = Path(base) if base.startswith("/") else Path.home() / ".config"
+    return config.joinpath(*INSTALLED_MODULES_TAIL).resolve()
+
+
 def readme_has_source_title(top):
     """True when the README.md of `top` starts with the repository title (BOM, CRLF and NFD/NFC spelling tolerated)."""
     try:
@@ -52,7 +59,9 @@ def is_source_tree_top(top, module_name):
 
     A top that is the folder of installed modules (its path ends in swayshell/modules, e.g.
     ~/.config/swayshell/modules kept as its own git repository) never counts, whatever its README.md and
-    modules say: it is an installed copy, not the checkout. Otherwise:
+    modules say: it is an installed copy, not the checkout. The same goes for a top that is the resolved
+    ${XDG_CONFIG_HOME:-~/.config}/swayshell/modules, which a symbolic link there makes arrive under another
+    name (source_tree_top passes the resolved top). Otherwise:
 
     1. The README.md starts with the repository title (readme_has_source_title), or
     2. there is a README.md and at least MIN_SIBLING_MODULES other modules, each with its own module.json,
@@ -64,7 +73,7 @@ def is_source_tree_top(top, module_name):
     instance <dotfiles>/.config/swayshell/modules/<id>) keeps its module.json deeper than those two levels
     and has no such title, so it does not count even inside a dotfiles repository.
     """
-    if top.parts[-2:] == INSTALLED_MODULES_TAIL:
+    if top.parts[-2:] == INSTALLED_MODULES_TAIL or top == installed_modules_folder():
         return False
     if readme_has_source_title(top):
         return True
@@ -237,6 +246,35 @@ class ManifestTests(unittest.TestCase):
                 other = Path(folder) / "swayshell-modulos"
                 top.rename(other)
                 self.assertTrue(is_source_tree_top(other, "this"))
+
+    def test_the_installed_modules_folder_linked_to_a_repository_with_another_name_is_not_the_source_tree(self):
+        # <config>/swayshell/modules can be a symbolic link to a checkout called anything: git then reports the
+        # resolved top, whose name no longer ends in swayshell/modules.
+        saved = os.environ.get("XDG_CONFIG_HOME")
+        try:
+            for title in (True, False):
+                with self.subTest(title=title), tempfile.TemporaryDirectory() as folder:
+                    repository = Path(folder).resolve() / "repositorio-con-otro-nombre"
+                    repository.mkdir()
+                    first = SOURCE_README_FIRST_LINE if title else "# Mis módulos"
+                    (repository / "README.md").write_text(first + "\n", encoding="utf-8")
+                    for name in ("this", "ai-team", "rgb", "thermalright-lcd"):
+                        (repository / name).mkdir()
+                        (repository / name / "module.json").write_text("{}", encoding="utf-8")
+                    config = Path(folder).resolve() / "config"
+                    (config / "swayshell").mkdir(parents=True)
+                    (config / "swayshell" / "modules").symlink_to(repository, target_is_directory=True)
+                    os.environ["XDG_CONFIG_HOME"] = str(config)
+                    self.assertEqual(installed_modules_folder(), repository)
+                    self.assertFalse(is_source_tree_top(repository, "this"))
+                    # Without the link the same repository is the source tree.
+                    (config / "swayshell" / "modules").unlink()
+                    self.assertTrue(is_source_tree_top(repository, "this"))
+        finally:
+            if saved is None:
+                os.environ.pop("XDG_CONFIG_HOME", None)
+            else:
+                os.environ["XDG_CONFIG_HOME"] = saved
 
     def test_visible_name_is_short_enough_and_the_manifest_has_no_kind(self):
         name = self.manifest["name"]
