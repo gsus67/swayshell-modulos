@@ -46,14 +46,21 @@ def readme_has_source_title(top):
 
 
 def is_source_tree_top(top, module_name):
-    """True when the git top level is the swayshell-modulos checkout, told apart by its structure, not by its title.
+    """True when the git top level is the swayshell-modulos checkout: either signal is enough.
 
-    The checkout has a README.md, a drivers/ folder and at least MIN_SIBLING_MODULES other modules, each with its
-    own module.json, at <top>/<name>/ or <top>/drivers/<name>/. This module's own location is not required, so a
-    module moved out of drivers/ is still recognised. An installed copy (for instance under ~/.config/swayshell,
-    even inside a dotfiles repository) has no drivers/ folder or no such siblings.
+    1. The README.md starts with the repository title (readme_has_source_title), or
+    2. there is a README.md and at least MIN_SIBLING_MODULES other modules, each with its own module.json,
+       at <top>/<name>/ or <top>/drivers/<name>/.
+
+    A drivers/ folder is not required (git does not keep empty folders, so a module moved to the root leaves
+    none) and this module's own location is not either. Moving the module, changing the title or losing
+    siblings therefore makes the source tree checks run (and fail), never get skipped. An installed copy (for
+    instance <dotfiles>/.config/swayshell/modules/<id>) keeps its module.json deeper than those two levels
+    and has no such title, so it does not count even inside a dotfiles repository.
     """
-    if not (top / "README.md").is_file() or not (top / "drivers").is_dir():
+    if readme_has_source_title(top):
+        return True
+    if not (top / "README.md").is_file():
         return False
     siblings = set()
     for pattern in ("*/module.json", "drivers/*/module.json"):
@@ -82,7 +89,7 @@ def source_tree_top():
         return None, "the manifest is not part of a git repository: not the source tree"
     top_path = Path(top).resolve()
     if not is_source_tree_top(top_path, MODULE.name):
-        return None, f"not the source tree (git top level {top!r} has no drivers/ folder with sibling modules)"
+        return None, f"not the source tree (git top level {top!r} has neither the repository title in README.md nor sibling modules)"
     return top_path, ""
 
 
@@ -123,11 +130,11 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(self.manifest["id"], "driver-lcd-cyberpowerpc")
 
     def test_the_parent_folder_is_drivers_in_the_source_tree(self):
-        # The source tree is the swayshell-modulos checkout, recognised by its structure (README.md, drivers/
-        # and sibling modules; see is_source_tree_top), not by its title. Wherever that is true the module
-        # must sit at <top>/drivers/<module>, so a module moved to the repository root or to another depth
-        # fails. An installed copy (for instance under ~/.config/swayshell, even inside a dotfiles
-        # repository) is not the source tree and is skipped.
+        # The source tree is the swayshell-modulos checkout, recognised by the repository title in README.md
+        # or by README.md plus sibling modules (see is_source_tree_top): one signal is enough and drivers/ is
+        # not required. Wherever that is true the module must sit at <top>/drivers/<module>, so a module
+        # moved to the repository root or to another depth fails. An installed copy (for instance under
+        # ~/.config/swayshell, even inside a dotfiles repository) is not the source tree and is skipped.
         top, reason = source_tree_top()
         if top is None:
             self.skipTest(reason)
@@ -135,7 +142,7 @@ class ManifestTests(unittest.TestCase):
 
     def test_the_source_tree_readme_keeps_its_title(self):
         # Fails, never skips, when the checkout's README.md stops starting with the repository title:
-        # the structure alone says this is the source tree, so a changed title cannot hide the checks.
+        # the sibling modules alone say this is the source tree, so a changed title cannot hide the checks.
         top, reason = source_tree_top()
         if top is None:
             self.skipTest(reason)
@@ -159,22 +166,27 @@ class ManifestTests(unittest.TestCase):
             (Path(folder) / "NOTICE.md").write_text(SOURCE_README_FIRST_LINE + "\n", encoding="utf-8")
             self.assertFalse(readme_has_source_title(Path(folder)))
 
-    def test_is_source_tree_top_goes_by_structure_not_by_title(self):
-        def build(folder, readme=True, drivers=True, siblings=("ai-team", "drivers/other"), module="drivers/this"):
+    def test_is_source_tree_top_needs_only_one_of_title_or_siblings(self):
+        def build(folder, title=False, readme=True, siblings=("ai-team", "drivers/other"), module="drivers/this"):
             top = Path(folder)
             if readme:
-                (top / "README.md").write_text("# Otro título\n", encoding="utf-8")
-            if drivers:
-                (top / "drivers").mkdir(exist_ok=True)
+                first = SOURCE_README_FIRST_LINE if title else "# Otro título"
+                (top / "README.md").write_text(first + "\n", encoding="utf-8")
             for name in (*siblings, module):
                 (top / name).mkdir(parents=True, exist_ok=True)
                 (top / name / "module.json").write_text("{}", encoding="utf-8")
             return top
 
-        cases = {"source tree": ({}, True), "module moved to the root": ({"module": "this"}, True),
-                 "only one sibling": ({"siblings": ("ai-team",)}, False), "no siblings": ({"siblings": ()}, False),
-                 "no drivers folder": ({"drivers": False, "siblings": ("ai-team", "rgb"), "module": "this"}, False),
-                 "no README.md": ({"readme": False}, False)}
+        cases = {"source tree": ({}, True),
+                 "changed title, siblings": ({"siblings": ("ai-team", "rgb")}, True),
+                 "module moved to the root, no drivers/ folder": ({"module": "this", "siblings": ("ai-team", "rgb")}, True),
+                 "module at the root, right title, no siblings": ({"module": "this", "siblings": (), "title": True}, True),
+                 "right title, one sibling": ({"siblings": ("ai-team",), "title": True}, True),
+                 "right title, no siblings": ({"siblings": (), "title": True}, True),
+                 "right title, no drivers/ folder": ({"module": "this", "siblings": ("ai-team",), "title": True}, True),
+                 "changed title, only one sibling": ({"siblings": ("ai-team",)}, False),
+                 "changed title, no siblings": ({"siblings": ()}, False),
+                 "no README.md, siblings": ({"readme": False}, False)}
         for label, (options, expected) in cases.items():
             with self.subTest(label), tempfile.TemporaryDirectory() as folder:
                 self.assertIs(is_source_tree_top(build(folder, **options), "this"), expected)
@@ -185,6 +197,20 @@ class ManifestTests(unittest.TestCase):
             top = build(folder, siblings=("ai-team",))
             (top / "drivers" / "module.json").write_text("{}", encoding="utf-8")
             self.assertFalse(is_source_tree_top(top, "this"))
+
+    def test_an_installed_copy_in_a_dotfiles_repository_is_not_the_source_tree(self):
+        # <dotfiles>/.config/swayshell/modules/<id>/module.json is deeper than <top>/<n>/ and <top>/drivers/<n>/,
+        # so neither the installed copy nor the other installed modules count as siblings.
+        for readme in (None, "# Mis dotfiles\n"):
+            with self.subTest(readme=readme), tempfile.TemporaryDirectory() as folder:
+                top = Path(folder)
+                if readme:
+                    (top / "README.md").write_text(readme, encoding="utf-8")
+                for name in ("this", "ai-team", "rgb", "thermalright-lcd"):
+                    installed = top / ".config" / "swayshell" / "modules" / name
+                    installed.mkdir(parents=True)
+                    (installed / "module.json").write_text("{}", encoding="utf-8")
+                self.assertFalse(is_source_tree_top(top, "this"))
 
     def test_visible_name_is_short_enough_and_the_manifest_has_no_kind(self):
         name = self.manifest["name"]
