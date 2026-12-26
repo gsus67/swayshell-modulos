@@ -64,9 +64,9 @@ class SandboxTest(unittest.TestCase):
 
     def test_missing_bubblewrap_fails_instead_of_skipping(self):
         # Sin /usr/bin/bwrap, la barrera no se puede construir: debe fallar con un motivo claro.
-        with mock.patch.object(sandbox, "BWRAP", str(self.temp / "no-existe")):
-            with self.assertRaises(AssertionError) as caught:
-                sandbox.command(["/usr/bin/true"])
+        with mock.patch.object(sandbox, "BWRAP", str(self.temp / "no-existe")), \
+                self.assertRaises(AssertionError) as caught:
+            sandbox.command(["/usr/bin/true"])
         self.assertIn("bubblewrap", str(caught.exception))
 
     def test_the_flags_are_an_allow_list_not_the_whole_system(self):
@@ -91,7 +91,7 @@ class SandboxTest(unittest.TestCase):
         visible = set(done.stdout.split())
         allowed = {"usr", "etc", "bin", "sbin", "lib", "lib64", "dev", "proc", "sys", "run", "tmp"}
         allowed.add(ROOT.parts[1])  # el módulo se muestra siempre (solo lectura), donde esté
-        self.assertLessEqual(visible, allowed, "la barrera muestra de más: %s" % sorted(visible - allowed))
+        self.assertLessEqual(visible, allowed, f"la barrera muestra de más: {sorted(visible - allowed)}")
         for name in ("home", "root", "var", "opt", "srv", "mnt", "media", "boot"):
             if name != ROOT.parts[1]:
                 self.assertNotIn(name, visible)
@@ -101,12 +101,12 @@ class SandboxTest(unittest.TestCase):
         home = Path.home()
         done = self.bash('if [ -e "$1" ]; then ls -A "$1"; fi', str(home))
         allowed = {ROOT.relative_to(home).parts[0]} if ROOT.is_relative_to(home) else set()
-        self.assertLessEqual(set(done.stdout.split()), allowed, "el HOME real se ve dentro de la barrera: %s" % done.stdout)
+        self.assertLessEqual(set(done.stdout.split()), allowed, f"el HOME real se ve dentro de la barrera: {done.stdout}")
 
     def test_the_usb_bus_and_the_real_sysfs_are_not_there(self):
         done = self.bash('for p in /sys/bus/usb /dev/bus/usb /dev/usb /sys/class/hwmon /sys/class/drm '
                          '/sys/class/power_supply; do if [ -e "$p" ]; then echo "$p"; fi; done; ls -A /sys')
-        self.assertEqual(done.stdout, "", "la barrera deja ver: %s" % done.stdout)
+        self.assertEqual(done.stdout, "", f"la barrera deja ver: {done.stdout}")
 
     def test_the_system_sockets_directory_is_empty(self):
         self.assertEqual(self.bash("ls -A /run").stdout, "")
@@ -150,7 +150,7 @@ class SandboxTest(unittest.TestCase):
         done = self.bash("for p in /proc/[0-9]*; do echo \"${p#/proc/}\"; done")
         pids = {int(pid) for pid in done.stdout.split()}
         self.assertTrue(pids, "no se ve ningún proceso en /proc")
-        self.assertLessEqual(len(pids), 10, "/proc muestra procesos de la máquina: %s" % sorted(pids))
+        self.assertLessEqual(len(pids), 10, f"/proc muestra procesos de la máquina: {sorted(pids)}")
         machine = {os.getpid(), os.getppid()} - set(range(1, 11))  # pids de esta máquina que no podrían ser de la barrera
         self.assertTrue(pids.isdisjoint(machine), sorted(pids))
 
@@ -187,7 +187,7 @@ class SandboxTest(unittest.TestCase):
         self.listen(str(hidden))
         self.listen(str(shown))
         self.assertEqual(self.connect_inside(str(shown), readonly=[shown_folder]), 0, "la sonda no sabe conectar")
-        self.assertEqual(self.connect_inside(str(hidden)), 3, "la barrera deja conectar con un socket de %s" % parent)
+        self.assertEqual(self.connect_inside(str(hidden)), 3, f"la barrera deja conectar con un socket de {parent}")
 
     def test_unix_sockets_of_the_real_tmp_cannot_be_reached(self):
         # Dentro de la barrera el /tmp es otro, vacío.
@@ -201,7 +201,7 @@ class SandboxTest(unittest.TestCase):
     def test_abstract_sockets_of_the_machine_cannot_be_reached(self):
         # --unshare-net separa también la red: los sockets abstractos de la máquina no existen
         # dentro. Control: uno creado dentro de la propia barrera sí se alcanza.
-        name = "tlcd-prueba-%d" % os.getpid()
+        name = f"tlcd-prueba-{os.getpid()}"
         self.listen("\0" + name)
         self.assertEqual(self.connect_inside("@" + name), 3, "la barrera deja conectar con un socket abstracto real")
         inside = ("import socket, sys\n"
@@ -228,7 +228,7 @@ class SandboxTest(unittest.TestCase):
         done = self.bash('for n in "$@"; do readlink "/proc/self/ns/$n"; done; cat /proc/self/uid_map', *names)
         lines = done.stdout.splitlines()
         for name, inside in zip(names, lines, strict=False):
-            self.assertNotEqual(inside, os.readlink("/proc/self/ns/" + name), "el espacio «%s» es el de la máquina" % name)
+            self.assertNotEqual(inside, os.readlink("/proc/self/ns/" + name), f"el espacio «{name}» es el de la máquina")
         self.assertEqual(len(lines), len(names) + 1, done.stdout)
         self.assertNotEqual(lines[len(names)].split(), ["0", "0", "4294967295"], "uid_map del espacio inicial")
 
@@ -265,7 +265,7 @@ class SandboxTest(unittest.TestCase):
         self.assertEqual(lines[:1], ["uid=0"], "el intento no llegó a ser root en su espacio: " + done.stdout + done.stderr)
         self.assertEqual([line for line in lines[1:] if not line.startswith("proc:")], [], done.stdout)
         pids = {int(line[5:]) for line in lines if line.startswith("proc:")}
-        self.assertLessEqual(len(pids), 10, "el /proc nuevo muestra procesos de la máquina: %s" % sorted(pids))
+        self.assertLessEqual(len(pids), 10, f"el /proc nuevo muestra procesos de la máquina: {sorted(pids)}")
         self.assertTrue(pids.isdisjoint({os.getpid(), os.getppid()} - set(range(1, 11))), sorted(pids))
 
     def test_the_build_wrapper_fails_closed(self):

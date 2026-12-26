@@ -42,8 +42,8 @@ class EngineProcessTest(TempHome):
         engine = self.launch(
             "import sys, pathlib\n"
             "sys.stderr.write('x' * 3_000_000 + '\\n'); sys.stderr.flush()\n"
-            "pathlib.Path(%r).write_text('ok')\n"
-            "import time; time.sleep(60)\n" % str(marker))
+            f"pathlib.Path({str(marker)!r}).write_text('ok')\n"
+            "import time; time.sleep(60)\n")
         engine.wait_ready(marker.exists, attempts=200, pause=0.05)
         self.assertGreater(len(engine.output()), 3_000_000)
 

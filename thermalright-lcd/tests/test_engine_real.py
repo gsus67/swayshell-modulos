@@ -197,8 +197,9 @@ class RealEngineTest(EngineOutputOnFailure):
     def engine_binary(self):
         """El binario compilado; si no existe, la prueba falla (no se salta)."""
         if not self.build_result["ok"]:
+            first_line = (self.build_result["message"].splitlines() or [""])[0]
             self.fail("el motor no compila o no pasa su autocomprobación (el mensaje completo "
-                      "está en test_self_test_passes): %s" % (self.build_result["message"].splitlines() or [""])[0])
+                      f"está en test_self_test_passes): {first_line}")
         return self.binary
 
     def launch(self):
@@ -261,7 +262,7 @@ class RealEngineTest(EngineOutputOnFailure):
         # Primero el resultado de la compilación (que ya ejecutó la autocomprobación), con
         # todo lo que el motor escribió si falló; después, una ejecución propia.
         self.assertTrue(self.build_result["ok"],
-                        "el motor no compila o no pasa su autocomprobación:\n%s" % self.build_result["message"])
+                        "el motor no compila o no pasa su autocomprobación:\n" + self.build_result["message"])
         done = self.run_engine(["--self-test"])
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertIn("PASS", done.stdout)
@@ -278,13 +279,13 @@ class RealEngineTest(EngineOutputOnFailure):
         try:
             sandbox.compile_c(control.parent, "libusb_control", LIBUSB_CONTROL, ["-o", str(control), *flags])
         except build.BuildError as error:
-            self.fail("no se pudo compilar el control con libusb: %s" % error)
+            self.fail(f"no se pudo compilar el control con libusb: {error}")
         done = sandbox.run([control], self.environment, writable=[self.home], timeout=60)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         match = re.fullmatch(r"init=(-?\d+) devices=(-?\d+)\n", done.stdout)
-        self.assertIsNotNone(match, "el control no dio su resultado: %r" % (done.stdout + done.stderr))
+        self.assertIsNotNone(match, f"el control no dio su resultado: {done.stdout + done.stderr!r}")
         init, devices = (int(value) for value in match.groups())
-        self.assertFalse(init == 0 and devices > 0, "libusb ve %d dispositivos dentro de la barrera" % devices)
+        self.assertFalse(init == 0 and devices > 0, f"libusb ve {devices} dispositivos dentro de la barrera")
 
     def test_status_brightness_and_validation(self):
         self.launch()
@@ -439,8 +440,8 @@ class RealEngineTest(EngineOutputOnFailure):
             except OSError:
                 return ""
 
-        report = "%s\n%s\n--- primer motor ---\n%s\n--- segundo motor ---\n%s" % (
-            done.stdout, done.stderr, text("first.log"), text("second.log"))
+        report = (f"{done.stdout}\n{done.stderr}\n--- primer motor ---\n{text('first.log')}\n"
+                  f"--- segundo motor ---\n{text('second.log')}")
         self.assertEqual(done.returncode, 0, report)
         values = dict(line.split("=", 1) for line in done.stdout.splitlines() if "=" in line)
         first_pid = text("first.pid").strip()
@@ -486,7 +487,7 @@ class RealEngineTest(EngineOutputOnFailure):
         def with_first(message):
             # La salida del primer motor (la del segundo y la del guion ya van en el registro
             # del bwrap): si el primero cae antes de estar listo, aquí está la causa.
-            return "%s\n--- primer motor ---\n%s" % (message, first_log())
+            return f"{message}\n--- primer motor ---\n{first_log()}"
 
         # Listo es: el candado ya es de otro PID que el del primero (muerto) y el segundo contesta.
         # Antes, el socket y el candado pueden ser todavía los del primero. Plazo de 60 s (600
@@ -517,15 +518,15 @@ class RealEngineTest(EngineOutputOnFailure):
             first_log = (folder / "first.log").read_text(encoding="utf-8", errors="replace")
         except OSError:
             first_log = ""
-        report = "%s\n%s\n--- primer motor ---\n%s" % (done.stdout, done.stderr, first_log)
+        report = f"{done.stdout}\n{done.stderr}\n--- primer motor ---\n{first_log}"
         self.assertEqual(done.returncode, 0, report)
         try:
             real = (folder / "lock.real").read_text(encoding="utf-8")
         except OSError as error:
-            self.fail("el guion no guardó el candado real: %s\n%s" % (error, report))
+            self.fail(f"el guion no guardó el candado real: {error}\n{report}")
         fields = real.split("\n")
-        self.assertTrue(fields[0].isdigit(), "el candado real no empieza por un PID: %r" % real)
-        self.assertGreaterEqual(len([field for field in fields if field]), 3, "el candado real tiene menos campos de los esperados: %r" % real)
+        self.assertTrue(fields[0].isdigit(), f"el candado real no empieza por un PID: {real!r}")
+        self.assertGreaterEqual(len([field for field in fields if field]), 3, f"el candado real tiene menos campos de los esperados: {real!r}")
         dead = 999999
         self.assertNotEqual(fields[0], str(dead))
         # El motor matado dejó también su socket: se retira para que solo quede el candado.

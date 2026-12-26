@@ -18,8 +18,8 @@ MODULE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if MODULE_DIR not in sys.path:
     sys.path.insert(0, MODULE_DIR)
 
-from rgblib import relay, sdk  # noqa: E402
-from rgblib.sdk import Controller, Mode, Reader, half, text, word  # noqa: E402
+from rgblib import relay, sdk
+from rgblib.sdk import Controller, Mode, Reader, half, text, word
 
 RULES = (
     "# Teclado de prueba\n"
@@ -46,12 +46,12 @@ HELPER_LIFETIME = 60
 HELPER_GUARD = (
     "import os, sys, time\n"
     "_parent = os.getppid()\n"
-    "_deadline = time.monotonic() + %d\n"
+    f"_deadline = time.monotonic() + {HELPER_LIFETIME}\n"
     "def within_deadline():\n"
     "    return time.monotonic() < _deadline\n"
     "def alive():\n"
     "    return os.getppid() == _parent and within_deadline()\n"
-) % HELPER_LIFETIME
+)
 # Escribe de forma atómica «pid hora-de-arranque» propios (campo 22 de
 # /proc/self/stat) en el archivo que se pasa por argumento: con la hora de
 # arranque, `watch_pid` sabe que ese pid sigue siendo de este auxiliar.
@@ -141,13 +141,13 @@ def wait_for_pid(path, timeout=10.0):
             continue
         _STARTED[pid] = started
         return pid
-    raise AssertionError("el proceso auxiliar no ha informado de su pid: %s" % path)
+    raise AssertionError(f"el proceso auxiliar no ha informado de su pid: {path}")
 
 
 def _stat_fields(pid):
     """Campos de /proc/<pid>/stat desde el tercero (estado), o None si no existe."""
     try:
-        with open("/proc/%d/stat" % pid, "rb") as handle:
+        with open(f"/proc/{pid}/stat", "rb") as handle:
             data = handle.read()
     except OSError:
         return None
@@ -288,7 +288,7 @@ def add_usb(sys_root, node, vendor, product, serial=None, bus="1-1", interface="
         if value is not None:
             with open(os.path.join(usb_dir, name), "w", encoding="utf-8") as handle:
                 handle.write(value + "\n")
-    face = os.path.join(usb_dir, "%s:1.%s" % (bus, interface))
+    face = os.path.join(usb_dir, f"{bus}:1.{interface}")
     os.makedirs(face, exist_ok=True)
     entry = os.path.join(sys_root, "class", "hidraw", node)
     os.makedirs(entry, exist_ok=True)
@@ -365,7 +365,7 @@ def encode_controller(controller, version):
     body += half(0)  # zonas
     body += half(len(controller.colors))
     for index in range(len(controller.colors)):
-        body += text("LED %d" % index)
+        body += text(f"LED {index}")
         if version < 6:
             body += word(0)
     body += half(len(controller.colors))

@@ -37,7 +37,7 @@ def mode_percent(value, minimum, maximum):
 
 
 def hex_color(packed):
-    return "#%02x%02x%02x" % (packed & 255, (packed >> 8) & 255, (packed >> 16) & 255)
+    return f"#{packed & 255:02x}{(packed >> 8) & 255:02x}{(packed >> 16) & 255:02x}"
 
 
 def modes(controller):
@@ -205,7 +205,7 @@ def verify(plan, controller):
     actual = controller.modes[controller.active]
     wanted = plan.mode
     state = read(controller)
-    if state is None and not wanted.color_mode == 3:
+    if state is None and wanted.color_mode != 3:
         return False
     if plan.color and (state is None or state["color"] != plan.color):
         return False

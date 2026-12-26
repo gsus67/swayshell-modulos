@@ -8,12 +8,13 @@ import sys
 
 sys.dont_write_bytecode = True
 
-import json  # noqa: E402
-import re  # noqa: E402
-import shutil  # noqa: E402
-import subprocess  # noqa: E402
-import unittest  # noqa: E402
-from pathlib import Path  # noqa: E402
+import json
+import re
+import shutil
+import subprocess
+import unittest
+from pathlib import Path
+from typing import ClassVar
 
 ROOT = Path(__file__).resolve().parents[1]
 NODE = shutil.which('node')
@@ -304,7 +305,7 @@ class ReplyTests(NodeCase):
                 self.assertNotEqual(text, 'error_' + code, f'{language}: {code}')  # sin texto, t() devuelve la clave
 
     def test_usage_loading_counts_the_running_and_the_queued(self):
-        loading = lambda busy, current, queue: run('Reply.js', 'usageLoading', busy, current, queue)  # noqa: E731
+        loading = lambda busy, current, queue: run('Reply.js', 'usageLoading', busy, current, queue)
         self.assertTrue(loading(True, ['usage'], []))
         self.assertFalse(loading(False, ['usage'], []))  # ya terminó: current solo recuerda la última
         self.assertTrue(loading(True, ['status'], [['set-role'], ['usage']]))
@@ -684,7 +685,7 @@ class ModelFieldTests(NodeCase):
     # lo tecleado y el campo se vuelve a enlazar (muestra "opus"). Lo que se siga tecleando es de claude y se añade a lo
     # que muestra el campo ("opus" + "pt-5"): nada de "g" llega a claude. Ningún guardado lleva un modelo que empiece por "g".
     TYPING_FOR_CODEX = 'pickAgent("plan", "codex"); type("plan", "g");'
-    CLAUDE = {'agent': 'claude', 'model': 'opus', 'effort': 'high'}
+    CLAUDE: ClassVar[dict] = {'agent': 'claude', 'model': 'opus', 'effort': 'high'}
     MODELS_STARTING_WITH_G = 'runner.calls.filter(call => call[3] === "set-role" && call[6].startsWith("g")).length'
     # Lo que ve el usuario en la fila de plan: nada enviado, claude seleccionado y codex no, campo enlazado a lo vigente.
     BACK_ON_CLAUDE = ('[queue, runner.calls.length, shown("plan"), isBound("plan"), effective("plan"), '
@@ -858,8 +859,8 @@ class ModelFieldTests(NodeCase):
 
 
 class ViewTests(NodeCase):
-    ROLE = {'agent': 'claude', 'model': 'opus', 'effort': 'high'}
-    AGENTS = [{'id': 'claude', 'installed': True, 'efforts': ['low', 'high'], 'effortInModel': False},
+    ROLE: ClassVar[dict] = {'agent': 'claude', 'model': 'opus', 'effort': 'high'}
+    AGENTS: ClassVar[list] = [{'id': 'claude', 'installed': True, 'efforts': ['low', 'high'], 'effortInModel': False},
               {'id': 'codex', 'installed': True, 'efforts': ['low', 'medium'], 'effortInModel': False},
               {'id': 'agy', 'installed': False, 'efforts': ['minimal'], 'effortInModel': True},
               {'id': 'pi', 'installed': True, 'efforts': []}]
@@ -868,7 +869,7 @@ class ViewTests(NodeCase):
         return run('View.js', function, *args)
 
     def test_the_banner_has_an_order_of_importance(self):
-        banner = lambda *args: self.view('banner', *args)  # noqa: E731
+        banner = lambda *args: self.view('banner', *args)
         self.assertEqual(banner('es', '', '', True, False), {'visible': False, 'isError': False, 'text': ''})
         self.assertEqual(banner('es', 'invalid-model', 'saved', False, True),
                          {'visible': True, 'isError': True, 'text': 'Modelo no válido: usa letras, números y . _ : / -'})
@@ -878,7 +879,7 @@ class ViewTests(NodeCase):
         self.assertEqual(banner('es', 'not-started', '', True, False)['text'], 'No se pudo iniciar la operación; inténtalo de nuevo.')
 
     def test_the_usage_line(self):
-        line = lambda language, usage, loading: self.view('usageLine', language, usage, 'codex', loading)  # noqa: E731
+        line = lambda language, usage, loading: self.view('usageLine', language, usage, 'codex', loading)
         self.assertEqual(line('es', {}, True), 'Leyendo uso…')
         self.assertEqual(line('es', {}, False), '')
         self.assertEqual(line('en', {'codex': {'state': 'usage-failed', 'windows': []}}, False), 'Usage could not be read.')
@@ -886,7 +887,7 @@ class ViewTests(NodeCase):
         self.assertEqual(line('es', {'codex': {'state': 'ok', 'windows': rows}}, True), '5 h: 41 % usado')
 
     def test_the_kept_effort_is_the_nearest_the_new_agent_accepts(self):
-        kept = lambda agent, effort: self.view('keptEffort', self.AGENTS, agent, effort)  # noqa: E731
+        kept = lambda agent, effort: self.view('keptEffort', self.AGENTS, agent, effort)
         self.assertEqual(kept('codex', 'low'), 'low')
         self.assertEqual(kept('claude', 'medium'), 'high')  # no lo admite: high si lo hay
         self.assertEqual(kept('agy', 'high'), 'minimal')  # si no, el primero
@@ -894,14 +895,14 @@ class ViewTests(NodeCase):
         self.assertEqual(kept('nadie', 'low'), 'low')
 
     def test_which_agents_can_be_opened(self):
-        can = lambda agent, terminal: self.view('canOpen', self.AGENTS, agent, terminal)  # noqa: E731
+        can = lambda agent, terminal: self.view('canOpen', self.AGENTS, agent, terminal)
         self.assertTrue(can('claude', True))
         self.assertFalse(can('claude', False))
         self.assertFalse(can('agy', True))
         self.assertFalse(can('nadie', True))
 
     def test_the_effort_note_only_shows_for_agents_that_need_a_model(self):
-        note = lambda agent, model: self.view('needsModelNote', self.AGENTS, {'agent': agent, 'model': model})  # noqa: E731
+        note = lambda agent, model: self.view('needsModelNote', self.AGENTS, {'agent': agent, 'model': model})
         self.assertTrue(note('agy', ''))
         self.assertFalse(note('agy', 'gemini'))
         self.assertFalse(note('claude', ''))
@@ -922,7 +923,7 @@ class ViewTests(NodeCase):
         self.assertEqual(self.view('effortsOf', self.AGENTS, 'codex'), ['low', 'medium'])
 
     def test_choosing_an_agent_keeps_the_model_only_for_the_same_agent(self):
-        choice = lambda agent, typed: self.view('agentChoice', self.AGENTS, self.ROLE, 'plan', agent, typed)  # noqa: E731
+        choice = lambda agent, typed: self.view('agentChoice', self.AGENTS, self.ROLE, 'plan', agent, typed)
         self.assertEqual(choice('claude', 'tecleado'), {'role': 'plan', 'agent': 'claude', 'model': 'tecleado', 'effort': 'high'})
         self.assertEqual(choice('codex', 'tecleado'), {'role': 'plan', 'agent': 'codex', 'model': '', 'effort': 'low'})  # high no existe en codex
 
@@ -949,8 +950,8 @@ class ViewTests(NodeCase):
         self.assertIsNone(self.view('modelEdit', pending, 'plan', 'opus-2'))  # lo ya enviado no se envía otra vez
 
     def test_only_a_choice_that_changes_the_agent_drops_what_was_typed(self):
-        choice = lambda agent: self.view('agentChoice', self.AGENTS, self.ROLE, 'plan', agent, 'tecleado')  # noqa: E731
-        changes = lambda agent: self.view('changesAgent', self.ROLE, choice(agent))  # noqa: E731
+        choice = lambda agent: self.view('agentChoice', self.AGENTS, self.ROLE, 'plan', agent, 'tecleado')
+        changes = lambda agent: self.view('changesAgent', self.ROLE, choice(agent))
         self.assertTrue(changes('codex'))
         self.assertEqual(choice('codex')['model'], '')  # y lo enviado es vacío: lo que el campo pasa a mostrar
         self.assertFalse(changes('claude'))  # el mismo agente: se guarda lo que muestra el campo

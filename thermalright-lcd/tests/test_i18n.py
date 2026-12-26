@@ -21,12 +21,11 @@ def load_catalog():
 
 
 def unescape(text):
-    return json.loads('"%s"' % text)
+    return json.loads(f'"{text}"')
 
 
 def python_sources():
-    for path in sorted((ROOT / "tlcd").glob("*.py")):
-        yield path
+    yield from sorted((ROOT / "tlcd").glob("*.py"))
     yield ROOT / "bin" / "thermalright_lcd.py"
 
 
@@ -80,7 +79,7 @@ class CatalogTest(unittest.TestCase):
         for source, name in ((python_translated(), "Python"), (cpp_translated(), "C++"), (qml_translated(), "QML")):
             self.assertTrue(source, name)
             missing = sorted(text for text in source if text not in self.catalog)
-            self.assertEqual(missing, [], "%s sin traducir" % name)
+            self.assertEqual(missing, [], f"{name} sin traducir")
 
     def test_dynamic_texts_have_english(self):
         # Textos que llegan por listas o por el motor y no aparecen dentro de tr("...").

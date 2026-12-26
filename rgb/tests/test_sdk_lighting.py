@@ -73,9 +73,8 @@ class ClientTest(unittest.TestCase):
             Client(6742, host="192.0.2.1")
 
     def test_closed_port_means_server_stopped(self):
-        with closed_port() as port:
-            with self.assertRaises(RgbError) as raised:
-                Client(port, timeout=1.0)
+        with closed_port() as port, self.assertRaises(RgbError) as raised:
+            Client(port, timeout=1.0)
         self.assertEqual(raised.exception.code, "server_stopped")
 
     def test_missing_unix_socket_means_server_stopped(self):
@@ -98,17 +97,17 @@ class ClientTest(unittest.TestCase):
 
     def test_handshake_and_read_for_each_version(self):
         for version in (3, 5, 6):
-            with FakeOpenRGB([make_controller(version=version)], version=version) as server:
-                with Client(server.port, timeout=3.0) as client:
-                    self.assertEqual(client.handshake(), version)
-                    controllers = client.read_all()
-                    self.assertEqual(len(controllers), 1)
-                    self.assertEqual(controllers[0].name, "Teclado de prueba")
+            with FakeOpenRGB([make_controller(version=version)], version=version) as server, \
+                    Client(server.port, timeout=3.0) as client:
+                self.assertEqual(client.handshake(), version)
+                controllers = client.read_all()
+                self.assertEqual(len(controllers), 1)
+                self.assertEqual(controllers[0].name, "Teclado de prueba")
 
     def test_server_newer_than_supported_is_limited(self):
-        with FakeOpenRGB([make_controller(version=6)], version=9) as server:
-            with Client(server.port, timeout=3.0) as client:
-                self.assertEqual(client.handshake(), 6)
+        with FakeOpenRGB([make_controller(version=6)], version=9) as server, \
+                Client(server.port, timeout=3.0) as client:
+            self.assertEqual(client.handshake(), 6)
 
 
 class ModeLabelTest(unittest.TestCase):
@@ -370,11 +369,10 @@ class WriteThroughServerTest(unittest.TestCase):
                 self.assertEqual(raised.exception.code, "list_changed")
 
     def test_ack_payload_must_have_eight_bytes(self):
-        with FakeOpenRGB([make_controller()]) as server:
-            with Client(server.port, timeout=3.0) as client:
-                client._absorb(0, sdk.CMD_ACK, b"\0")
-                client._absorb(0, sdk.CMD_ACK, struct.pack("<II", 1101, 0))
-                self.assertEqual(client.acks, [(0, 1101, 0)])
+        with FakeOpenRGB([make_controller()]) as server, Client(server.port, timeout=3.0) as client:
+            client._absorb(0, sdk.CMD_ACK, b"\0")
+            client._absorb(0, sdk.CMD_ACK, struct.pack("<II", 1101, 0))
+            self.assertEqual(client.acks, [(0, 1101, 0)])
         self.assertEqual(word(1), b"\x01\x00\x00\x00")
 
 

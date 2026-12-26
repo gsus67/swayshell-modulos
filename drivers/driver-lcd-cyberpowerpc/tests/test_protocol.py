@@ -1,6 +1,6 @@
+import unittest
 from dataclasses import fields
 from datetime import datetime
-import unittest
 from unittest.mock import patch
 
 from cooler_lcd.protocol import FAHRENHEIT_FLAG, Readings, build_frame

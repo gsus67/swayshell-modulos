@@ -1,7 +1,7 @@
 """Pure builder for the verified 65-byte 0x40 HID output report."""
+import math
 from dataclasses import dataclass
 from datetime import datetime
-import math
 
 # Bit 7 requests Fahrenheit from the firmware. This module always sends Celsius.
 FAHRENHEIT_FLAG = 0x80

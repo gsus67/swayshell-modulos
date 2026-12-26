@@ -5,7 +5,6 @@ import inspect
 import io
 import json
 import os
-from pathlib import Path
 import re
 import shlex
 import shutil
@@ -13,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import driver_lcd as launcher
@@ -592,13 +592,13 @@ class IsolatedImportTests(unittest.TestCase):
     # the copy left as it was) is in test_launcher.py, where the real launcher runs on a stub service.
     def test_module_without_the_launcher_path_fix_would_not_import(self):
         # Documents why the launcher inserts its own directory: -m with -I does not find the package.
-        reply = subprocess.run([sys.executable, "-I", "-B", "-m", "cooler_lcd", "--help"], cwd=MODULE,  # noqa: S603 - fixed interpreter, fixed arguments, no shell
-                               capture_output=True, text=True, timeout=30)
+        reply = subprocess.run([sys.executable, "-I", "-B", "-m", "cooler_lcd", "--help"], cwd=MODULE,
+                               capture_output=True, text=True, timeout=30, check=False)
         self.assertNotEqual(reply.returncode, 0)
 
     def test_launcher_refuses_unknown_commands(self):
         reply = subprocess.run([sys.executable, "-I", "-B", str(MODULE / "driver_lcd.py"), "borrar"],  # noqa: S603 - fixed interpreter, fixed arguments, no shell
-                               capture_output=True, text=True, timeout=30)
+                               capture_output=True, text=True, timeout=30, check=False)
         self.assertEqual(reply.returncode, 2)
 
 

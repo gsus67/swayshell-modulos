@@ -3,11 +3,11 @@
 nvidia-smi does not come from the official Fedora repositories, so it is never
 required: it is read only when /usr/bin/nvidia-smi exists and is executable.
 """
-import os
-from pathlib import Path
 import math
+import os
 import subprocess
 import time
+from pathlib import Path
 
 from .protocol import Readings
 

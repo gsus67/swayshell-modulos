@@ -66,10 +66,10 @@ class EngineProcess:
         try:
             return self.log_path.read_text(encoding="utf-8", errors="replace")
         except OSError as error:
-            return "(no se pudo leer la salida del motor: %s)" % error
+            return f"(no se pudo leer la salida del motor: {error})"
 
     def report(self):
-        return "--- salida del motor (%s) ---\n%s\n--- fin de la salida del motor ---" % (self.log_path.name, self.output().rstrip())
+        return f"--- salida del motor ({self.log_path.name}) ---\n{self.output().rstrip()}\n--- fin de la salida del motor ---"
 
     def wait_ready(self, ready, attempts=100, pause=0.1):
         """Espera a que `ready()` sea verdadero; si el motor termina o no llega a estar
@@ -79,9 +79,9 @@ class EngineProcess:
                 return
             code = self.process.poll()
             if code is not None:
-                raise AssertionError("el motor terminó (código %s) antes de estar listo.\n%s" % (code, self.report()))
+                raise AssertionError(f"el motor terminó (código {code}) antes de estar listo.\n{self.report()}")
             time.sleep(pause)
-        raise AssertionError("el motor no estuvo listo a tiempo.\n%s" % self.report())
+        raise AssertionError(f"el motor no estuvo listo a tiempo.\n{self.report()}")
 
     def stop(self):
         if self.process.poll() is None:
@@ -101,7 +101,7 @@ class EngineOutputOnFailure(unittest.TestCase):
     engine_logs = None  # carpeta donde se guardan las salidas (la fija la clase o la prueba)
 
     def start_engine(self, command, environment):
-        engine = EngineProcess(command, environment, Path(self.engine_logs) / ("engine-%d.log" % next(self._engine_numbers)))
+        engine = EngineProcess(command, environment, Path(self.engine_logs) / f"engine-{next(self._engine_numbers)}.log")
         self.addCleanup(engine.stop)
         self.__dict__.setdefault("_engines", []).append(engine)
         return engine
@@ -122,7 +122,8 @@ class EngineOutputOnFailure(unittest.TestCase):
                     # La salida se añade una sola vez: ya puede ir en el propio mensaje del fallo.
                     missing = [engine.report() for engine in self._engines if engine.report() not in text]
                     if missing:
-                        entries[index] = (test, "%s\n%s\n" % (text, "\n".join(missing)))
+                        missing_text = "\n".join(missing)
+                        entries[index] = (test, f"{text}\n{missing_text}\n")
         return outcome
 
 

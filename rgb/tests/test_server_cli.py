@@ -81,7 +81,7 @@ def child_script(condition):
         + "    subprocess.Popen([sys.executable, '-I', '-B', '-c', sys.argv[3], sys.argv[4]])\n"
         + "if len(sys.argv) > 2:\n"
         + "    report_pid(sys.argv[2])\n"
-        + "while %s:\n" % condition
+        + f"while {condition}:\n"
         + "    time.sleep(0.1)\n"
     )
 
@@ -203,17 +203,15 @@ class PrepareTest(IsolatedCase):
         self.assertEqual(error.code, "unsafe_file")
 
     def test_missing_programs(self):
-        with mock.patch.object(server, "BWRAP", "/nonexistent/bwrap"):
-            with self.assertRaises(RgbError) as raised:
-                server.prepare_command()
+        with mock.patch.object(server, "BWRAP", "/nonexistent/bwrap"), self.assertRaises(RgbError) as raised:
+            server.prepare_command()
         self.assertEqual(raised.exception.code, "missing_requirements")
 
     def test_missing_setpriv(self):
         with mock.patch.multiple(server, BWRAP=sys.executable, OPENRGB=sys.executable), mock.patch.object(
             server.relay, "SETPRIV", "/nonexistent/setpriv"
-        ):
-            with self.assertRaises(RgbError) as raised:
-                server.prepare_command()
+        ), self.assertRaises(RgbError) as raised:
+            server.prepare_command()
         self.assertEqual(raised.exception.code, "missing_requirements")
 
 
@@ -279,7 +277,7 @@ class ServeTest(IsolatedCase):
         self.assertFalse(server.endpoint_open(endpoint))
 
     def test_idle_stop_and_touch_extends(self):
-        port, thread, results = self.start(idle=1.5)
+        _port, thread, results = self.start(idle=1.5)
         started = time.monotonic()
         for _ in range(3):
             time.sleep(0.6)
@@ -292,9 +290,8 @@ class ServeTest(IsolatedCase):
     def test_second_supervisor_is_busy(self):
         _, thread, results = self.start(idle=60)
         started = time.monotonic()
-        with mock.patch.object(server, "LOCK_WAIT_SECONDS", 0.3):
-            with self.assertRaises(RgbError) as raised:
-                server.serve(command=["true"], out=io.StringIO(), harden=False, signals=False)
+        with mock.patch.object(server, "LOCK_WAIT_SECONDS", 0.3), self.assertRaises(RgbError) as raised:
+            server.serve(command=["true"], out=io.StringIO(), harden=False, signals=False)
         self.assertEqual(raised.exception.code, "busy")
         # Espera el plazo del cerrojo antes de rendirse.
         self.assertGreaterEqual(time.monotonic() - started, 0.3)
@@ -368,9 +365,8 @@ class ServeTest(IsolatedCase):
         self.addCleanup(thread.join, 5)
         self.addCleanup(done.set)
         started = time.monotonic()
-        with mock.patch.object(server, "ANSWER_SECONDS", 0.6):
-            with self.assertRaises(TimeoutError):
-                server._answer(ours, "x")
+        with mock.patch.object(server, "ANSWER_SECONDS", 0.6), self.assertRaises(TimeoutError):
+            server._answer(ours, "x")
         elapsed = time.monotonic() - started
         self.assertGreaterEqual(elapsed, 0.6)
         self.assertLess(elapsed, 1.2)
@@ -549,15 +545,14 @@ class ServeTest(IsolatedCase):
                     handle.write("datos ajenos")
                 if kind == "link":
                     os.symlink(target, endpoint)
-                with FakeOpenRGB([make_controller()]) as fake:
-                    with self.assertRaises(RgbError) as raised:
-                        server.serve(
-                            command=self.real_relay_command(fake.port),
-                            out=io.StringIO(),
-                            harden=False,
-                            signals=False,
-                            start_seconds=10,
-                        )
+                with FakeOpenRGB([make_controller()]) as fake, self.assertRaises(RgbError) as raised:
+                    server.serve(
+                        command=self.real_relay_command(fake.port),
+                        out=io.StringIO(),
+                        harden=False,
+                        signals=False,
+                        start_seconds=10,
+                    )
                 self.assertEqual(raised.exception.code, "server_failed")
                 # Ni el relé ni el supervisor tocan lo que no es un socket huérfano.
                 self.assertEqual(os.path.islink(endpoint), kind == "link")
@@ -717,7 +712,7 @@ class ServeTest(IsolatedCase):
             [
                 sys.executable, "-I", "-B", "-c", runner, MODULE_DIR, str(start_seconds),
                 script, common.sdk_socket(), *child_args,
-            ],  # fmt: skip
+            ],
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
@@ -836,7 +831,7 @@ class ServeTest(IsolatedCase):
     def panel_launcher(self):
         """Prefijo de la orden con que Panel.qml lanza el supervisor, antes del intérprete."""
         with open(os.path.join(MODULE_DIR, "Panel.qml"), encoding="utf-8") as handle:
-            match = re.search(r"server\.command\s*=\s*\[(.*?)\];", handle.read(), re.S)
+            match = re.search(r"server\.command\s*=\s*\[(.*?)\];", handle.read(), re.DOTALL)
         self.assertIsNotNone(match)
         items = re.findall(r'"([^"]*)"', match.group(1))
         self.assertIn("/usr/bin/python3", items)
@@ -879,7 +874,7 @@ class ServeTest(IsolatedCase):
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:
             try:
-                if os.path.realpath(os.readlink("/proc/%d/exe" % pid)) == interpreter:
+                if os.path.realpath(os.readlink(f"/proc/{pid}/exe")) == interpreter:
                     break
             except OSError:
                 pass
@@ -1018,7 +1013,7 @@ class CliTest(IsolatedCase):
         self.assertEqual(by_name["Teclado de prueba"]["reason"], "not_enabled")
         self.call("enable", "all")
         code, data = self.call("list")
-        mine_entry = [e for e in data["devices"] if e["name"] == "Teclado de prueba"][0]
+        mine_entry = next(e for e in data["devices"] if e["name"] == "Teclado de prueba")
         self.assertTrue(mine_entry["writable"])
         self.assertEqual([m["name"] for m in mine_entry["modes"]], ["Static", "Breathing", "Rainbow"])
 
@@ -1110,7 +1105,7 @@ class CliTest(IsolatedCase):
 
     def test_serve_without_enabled_devices_exits_with_code_two(self):
         with mock.patch.multiple(server, BWRAP=sys.executable, OPENRGB=sys.executable):
-            code, data = self.call("serve", "--port=%d" % free_port())
+            code, data = self.call("serve", f"--port={free_port()}")
         self.assertEqual((code, data["error"]), (2, "no_devices"))
 
 
