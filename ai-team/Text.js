@@ -5,7 +5,7 @@
 // como JSON: por eso las claves van entre comillas).
 const messages = {
     "es": {
-        "tooltip": "AI Team: agentes de IA en la terminal",
+        "bar_hint": "AI Team: agentes de IA en la terminal",
         "agents": "Agentes",
         "roles": "Papeles",
         "refresh": "Actualizar",
@@ -44,7 +44,7 @@ const messages = {
         "error_internal": "El módulo falló de forma inesperada."
     },
     "en": {
-        "tooltip": "AI Team: AI agents in the terminal",
+        "bar_hint": "AI Team: AI agents in the terminal",
         "agents": "Agents",
         "roles": "Roles",
         "refresh": "Refresh",
