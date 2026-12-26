@@ -2,7 +2,7 @@
 
 Módulo externo de swayshell con identificador `driver-lcd-cyberpowerpc`.
 
-Muestra en la barra si el servicio de la pantalla del disipador está activo y permite
+Muestra en la barra si el servicio del driver LCD CyberPowerPC está activo y permite
 activarlo o desactivarlo desde un panel. El servicio envía a la pantalla USB `5131:2007`
 la temperatura y la carga de la CPU y, si están disponibles, datos de la GPU: AMD (`amdgpu`)
 e Intel (`i915`, `xe`) por sysfs, y NVIDIA solo si ya existe `/usr/bin/nvidia-smi`.
@@ -150,7 +150,7 @@ actívalo con `swayshellctl enable driver-lcd-cyberpowerpc` y pulsa de nuevo «A
   `ProtectSystem=strict`, `ProtectHome=read-only`, `ProtectProc=invisible`, `PrivateTmp`,
   `PrivateNetwork`, solo sockets `AF_UNIX`, `MemoryDenyWriteExecute`,
   `SystemCallFilter=@system-service`, `CapabilityBoundingSet=` vacío, etc.).
-- La comprobación de la autorización la hace el lanzador (`pantalla_disipador.py`), que usa solo
+- La comprobación de la autorización la hace el lanzador (`driver_lcd.py`), que usa solo
   la biblioteca estándar y la hace **antes de importar nada del paquete** `cooler_lcd`. Lee el
   registro de autorización de swayshell (archivo regular con modo 0600, sin enlaces) y compara
   su huella SHA-256 con la de toda la copia instalada. Lo hace en las dos órdenes que ponen el

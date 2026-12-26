@@ -9,7 +9,7 @@ import sys
 import tempfile
 import unittest
 
-import pantalla_disipador as launcher
+import driver_lcd as launcher
 from cooler_lcd.sensors import CPU_FAN_HEADERS
 
 MODULE = Path(__file__).resolve().parent.parent
@@ -282,7 +282,7 @@ class InstallScriptTests(unittest.TestCase):
 
     def test_uninstall_also_removes_the_user_service_without_bytecode(self):
         self.run_script("desinstalar-permisos.sh")
-        self.assertRegex(self.commands(), r"python3 -I -B \S+/pantalla_disipador\.py desactivar\n")
+        self.assertRegex(self.commands(), r"python3 -I -B \S+/driver_lcd\.py desactivar\n")
 
     def test_uninstall_works_however_bash_is_told_the_script_name(self):
         # "bash desinstalar-permisos.sh" from its own folder has no slash in BASH_SOURCE[0].
@@ -295,7 +295,7 @@ class InstallScriptTests(unittest.TestCase):
                 self.log.unlink(missing_ok=True)
                 result = self.run_script(name, argument=argument, cwd=cwd)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(self.commands(), f"python3 -I -B {here}/pantalla_disipador.py desactivar\n")
+                self.assertEqual(self.commands(), f"python3 -I -B {here}/driver_lcd.py desactivar\n")
 
     def test_uninstall_says_the_granted_access_may_outlast_the_rule(self):
         (self.root / UDEV_RULE).write_text("rule\n")
@@ -390,7 +390,7 @@ class InstallScriptTests(unittest.TestCase):
         edits = {
             "the script itself": None,
             "a package file": append_to("cooler_lcd/control.py"),
-            "a shared file": append_to("pantalla_disipador.py"),
+            "a shared file": append_to("driver_lcd.py"),
             "a new file": lambda trusted: (trusted / "extra.py").write_text("print()\n"),
             "a new file in a new folder": lambda trusted: ((trusted / "more").mkdir(),
                                                            (trusted / "more/x.py").write_text("x\n")),

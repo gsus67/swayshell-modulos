@@ -49,7 +49,7 @@ function command(folder, name) {
         throw new Error("helper unavailable");
     if (!Object.prototype.hasOwnProperty.call(ACTIONS, name))
         throw new Error("unknown action");
-    return ["/usr/bin/python3", "-I", "-B", folder + "/pantalla_disipador.py", name];
+    return ["/usr/bin/python3", "-I", "-B", folder + "/driver_lcd.py", name];
 }
 
 function create(effects) {

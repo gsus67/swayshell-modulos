@@ -42,7 +42,7 @@ be() {
   printf "$format"
 }
 
-# The fingerprint swayshell records (read_tree in pantalla_disipador.py): for every file, in the order
+# The fingerprint swayshell records (read_tree in driver_lcd.py): for every file, in the order
 # of its path components, the name length (4 bytes), the name, the size (8 bytes) and the content.
 # Anything that is not a plain file or folder makes the copy different.
 tree_stream() {
@@ -121,7 +121,7 @@ rule_file=/etc/udev/rules.d/70-driver-lcd-cyberpowerpc-5131.rules
 modules_file=/etc/modules-load.d/driver-lcd-cyberpowerpc-5131.conf
 status=0
 
-if ! /usr/bin/python3 -I -B "$here/pantalla_disipador.py" desactivar > /dev/null; then
+if ! /usr/bin/python3 -I -B "$here/driver_lcd.py" desactivar > /dev/null; then
   say 'No se pudo retirar el servicio de usuario; desactívalo desde el widget o con systemctl --user.' \
       'The user service could not be removed; disable it from the widget or with systemctl --user.' >&2
   status=1

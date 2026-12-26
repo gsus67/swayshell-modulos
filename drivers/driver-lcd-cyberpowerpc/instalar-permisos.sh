@@ -42,7 +42,7 @@ be() {
   printf "$format"
 }
 
-# The fingerprint swayshell records (read_tree in pantalla_disipador.py): for every file, in the order
+# The fingerprint swayshell records (read_tree in driver_lcd.py): for every file, in the order
 # of its path components, the name length (4 bytes), the name, the size (8 bytes) and the content.
 # Anything that is not a plain file or folder makes the copy different.
 tree_stream() {

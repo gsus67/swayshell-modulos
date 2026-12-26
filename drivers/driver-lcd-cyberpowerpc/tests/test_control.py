@@ -15,7 +15,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import pantalla_disipador as launcher
+import driver_lcd as launcher
 from cooler_lcd import control
 from cooler_lcd.control import ControlError
 
@@ -72,7 +72,7 @@ class ControlTests(unittest.TestCase):
         self.root = Path(temporary.name)
         self.home = self.root / "home"
         self.source = self.root / "source"
-        for name in ("pantalla_disipador.py", "cooler_lcd/__main__.py", "module.json"):
+        for name in ("driver_lcd.py", "cooler_lcd/__main__.py", "module.json"):
             path = self.source / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("# " + name + "\n")
@@ -114,7 +114,7 @@ class ControlTests(unittest.TestCase):
 
     def test_unit_is_hardened_and_runs_the_installed_copy_isolated(self):
         text = control.unit_content(self.installed)
-        script = f'"{self.installed}/pantalla_disipador.py"'
+        script = f'"{self.installed}/driver_lcd.py"'
         # The record the service reads is the very file the unit's condition checks, fixed in the unit.
         self.assertIn(f'ExecStart=/usr/bin/python3 -I -B {script} servicio "{self.record}"\n', text)
         for line in ("NoNewPrivileges=true", "ProtectSystem=strict", "ProtectHome=read-only",
@@ -126,6 +126,11 @@ class ControlTests(unittest.TestCase):
             self.assertIn(line + "\n", text)
         self.assertNotIn("User=", text)
         self.assertNotIn("sudo", text)
+
+    def test_unit_description_uses_the_short_name_of_the_driver(self):
+        text = control.unit_content(self.installed)
+        self.assertIn("Description=Driver LCD CyberPowerPC (USB 5131:2007)\n", text)
+        self.assertNotIn("Pantalla LCD", text)
 
     def test_unit_only_starts_while_swayshell_still_authorizes_the_module(self):
         text = control.unit_content(self.installed)
@@ -154,7 +159,7 @@ class ControlTests(unittest.TestCase):
 
     def test_unit_path_is_quoted_and_special_characters_are_escaped_or_refused(self):
         text = control.unit_content(Path("/home/a b/50%$x"))
-        self.assertIn('"/home/a b/50%%$$x/pantalla_disipador.py"', text)
+        self.assertIn('"/home/a b/50%%$$x/driver_lcd.py"', text)
         text = control.unit_content(self.installed, Path("/home/a b/50%x/record.json"))
         self.assertIn("ConditionPathExists=/home/a b/50%%x/record.json\n", text)
         for bad in ('/home/a"b', "/home/a\\b", "/home/a\nb", "relative/path"):
@@ -571,14 +576,14 @@ class ControlTests(unittest.TestCase):
         for arguments in ([], ["otra"], ["estado", "extra"]):
             with self.subTest(arguments=arguments), patch("sys.stderr", new_callable=io.StringIO) as err:
                 self.assertEqual(control.main(arguments), 2)
-            self.assertIn("pantalla_disipador.py", err.getvalue())
+            self.assertIn("driver_lcd.py", err.getvalue())
 
     def test_the_old_check_command_is_gone(self):
         # Review finding 5: it imported the package unchecked and nothing used it.
         with patch("cooler_lcd.control.subprocess.run", side_effect=AssertionError("no process")), \
                 patch("sys.stderr", new_callable=io.StringIO) as err:
             self.assertEqual(control.main(["comprobar"]), 2)
-        self.assertIn("pantalla_disipador.py", err.getvalue())
+        self.assertIn("driver_lcd.py", err.getvalue())
         self.assertNotIn("comprobar", inspect.getsource(control.main))
 
 
@@ -592,7 +597,7 @@ class IsolatedImportTests(unittest.TestCase):
         self.assertNotEqual(reply.returncode, 0)
 
     def test_launcher_refuses_unknown_commands(self):
-        reply = subprocess.run([sys.executable, "-I", "-B", str(MODULE / "pantalla_disipador.py"), "borrar"],  # noqa: S603 - fixed interpreter, fixed arguments, no shell
+        reply = subprocess.run([sys.executable, "-I", "-B", str(MODULE / "driver_lcd.py"), "borrar"],  # noqa: S603 - fixed interpreter, fixed arguments, no shell
                                capture_output=True, text=True, timeout=30)
         self.assertEqual(reply.returncode, 2)
 

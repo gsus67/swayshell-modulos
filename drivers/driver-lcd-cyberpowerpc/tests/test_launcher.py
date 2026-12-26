@@ -1,4 +1,4 @@
-"""Runs the real launcher (pantalla_disipador.py) in a child process on a temporary copy of the module.
+"""Runs the real launcher (driver_lcd.py) in a child process on a temporary copy of the module.
 
 The launcher must check the code against swayshell's record before it imports anything of the package,
 so every refusal is tested by editing a file of the package and looking at what the child did: the exit
@@ -17,7 +17,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import pantalla_disipador as launcher
+import driver_lcd as launcher
 from cooler_lcd import control
 
 MODULE = Path(__file__).resolve().parent.parent
@@ -85,7 +85,7 @@ class LauncherTestCase(unittest.TestCase):
                 "LANG": "en_US.UTF-8" if language == "en" else "es_ES.UTF-8"}
 
     def run_launcher(self, *arguments, language="en", home=None, script=None, extra=None, cwd=None):
-        script = self.copy / "pantalla_disipador.py" if script is None else script
+        script = self.copy / "driver_lcd.py" if script is None else script
         return subprocess.run([sys.executable, "-I", "-B", str(script), *arguments],  # noqa: S603 - fixed interpreter and arguments, no shell
                               cwd=self.cwd if cwd is None else cwd,
                               env={**self.environment(language, home), **(extra or {})}, capture_output=True,
@@ -106,7 +106,7 @@ class ServiceStartTests(LauncherTestCase):
         decoy = self.root / "decoy"
         (decoy / "cooler_lcd").mkdir(parents=True)
         (decoy / "cooler_lcd/__init__.py").write_text("raise SystemExit(99)\n")
-        (decoy / "pantalla_disipador.py").write_text("raise SystemExit(98)\n")
+        (decoy / "driver_lcd.py").write_text("raise SystemExit(98)\n")
         before = sorted(str(path.relative_to(self.copy)) for path in self.copy.rglob("*"))
         digest = self.digest()
         reply = self.run_launcher("servicio", str(self.record), extra={"PYTHONPATH": str(decoy)}, cwd=decoy)
@@ -172,7 +172,7 @@ import pathlib
 import sys
 
 copy, record, marker = sys.argv[1:4]
-spec = importlib.util.spec_from_file_location("launcher_under_test", copy + "/pantalla_disipador.py")
+spec = importlib.util.spec_from_file_location("launcher_under_test", copy + "/driver_lcd.py")
 launcher = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(launcher)
 original = launcher.verified_tree
@@ -519,12 +519,12 @@ class PermissionCommandTests(unittest.TestCase):
                             ("another configuration folder", {"XDG_CONFIG_HOME": str(self.root / "other" / "config")}),
                             ("the configuration folder of the editable copy", {"XDG_CONFIG_HOME": str(self.home / ".config")})):
             with self.subTest(name):
-                report = self.estado(self.authorized / "pantalla_disipador.py", extra)
+                report = self.estado(self.authorized / "driver_lcd.py", extra)
                 self.assertTrue(report["ok"])
                 self.assertEqual(report["orden_permisos"], wanted)
                 self.assertNotIn(str(self.config), report["orden_permisos"])
         # The control: the editable copy, run by itself, names itself, so the test can tell the two apart.
-        own = self.estado(self.config / "pantalla_disipador.py")
+        own = self.estado(self.config / "driver_lcd.py")
         self.assertEqual(own["orden_permisos"], "bash " + shlex.quote(f"{self.config}/instalar-permisos.sh"))
         self.assertNotEqual(own["orden_permisos"], wanted)
 
@@ -533,7 +533,7 @@ class LauncherSourceTests(unittest.TestCase):
     """What the launcher imports before it has checked anything."""
 
     def setUp(self):
-        self.source = (MODULE / "pantalla_disipador.py").read_text()
+        self.source = (MODULE / "driver_lcd.py").read_text()
         self.tree = ast.parse(self.source)
 
     def test_it_imports_only_the_standard_library_at_the_top(self):

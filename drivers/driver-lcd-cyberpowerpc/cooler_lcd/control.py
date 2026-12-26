@@ -12,8 +12,8 @@ import shlex
 import subprocess
 import sys
 
-import pantalla_disipador as launcher
-from pantalla_disipador import REFUSED, ControlError
+import driver_lcd as launcher
+from driver_lcd import REFUSED, ControlError
 
 from .device import send
 from .textos import t
@@ -22,7 +22,7 @@ from .textos import t
 # library alone before this package is imported; here it is only reused.
 MODULE_ID = launcher.MODULE_ID
 UNIT = MODULE_ID + ".service"
-LAUNCHER = "pantalla_disipador.py"
+LAUNCHER = "driver_lcd.py"
 PERMISSIONS_SCRIPT = "instalar-permisos.sh"
 SYSTEMCTL = "/usr/bin/systemctl"
 PYTHON = "/usr/bin/python3"
@@ -82,7 +82,7 @@ def unit_content(installed, record=None):
     record = launcher.trust_record() if record is None else record
     return "\n".join([
         "[Unit]",
-        "Description=Pantalla LCD CyberPowerPC (USB 5131:2007)",
+        "Description=Driver LCD CyberPowerPC (USB 5131:2007)",
         f"ConditionPathExists={literal_path(record).replace('%', '%%')}",
         "",
         "[Service]",
@@ -248,7 +248,7 @@ def desactivar():
 def main(arguments):
     """Prints one JSON line for the widget; exit status 0 only on success.
 
-    servicio runs the service. The launcher (pantalla_disipador.py) has already checked the code
+    servicio runs the service. The launcher (driver_lcd.py) has already checked the code
     against swayshell's record before importing this package; nothing here repeats that check, so
     call this only through the launcher.
     """

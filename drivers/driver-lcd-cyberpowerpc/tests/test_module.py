@@ -151,7 +151,7 @@ class PackageLimitTests(unittest.TestCase):
         self.assertIn("/etc/modules-load.d/driver-lcd-cyberpowerpc-5131.conf", uninstall)
         control_source = (MODULE / "cooler_lcd/control.py").read_text()
         self.assertIn('UNIT = MODULE_ID + ".service"', control_source)
-        self.assertIn('MODULE_ID = "driver-lcd-cyberpowerpc"', (MODULE / "pantalla_disipador.py").read_text())
+        self.assertIn('MODULE_ID = "driver-lcd-cyberpowerpc"', (MODULE / "driver_lcd.py").read_text())
         self.assertRegex(text, r"(?s)module remove.{0,200}se niega")
 
     def test_paths_follow_the_xdg_variables_in_the_texts_and_the_readme(self):
@@ -259,10 +259,37 @@ class TextParityTests(unittest.TestCase):
                 self.assertTrue(english[key].strip())
                 self.assertEqual(placeholders(message), placeholders(english[key]))
 
+    def test_a_colon_is_always_followed_by_a_space_in_every_message(self):
+        # "CyberPowerPC LCD driver:connected" slipped through once: no colon may touch a letter, a digit or a
+        # closing mark. Times and ratios (12:30, 5131:2007) are digits on both sides and are allowed.
+        glued = re.compile(r":(?=[^\W\d_])")
+        tables = {f"python {language}": MENSAJES[language] for language in ("es", "en")}
+        tables.update({"qml es": js_table("es"), "qml en": js_table("en")})
+        for label, table in tables.items():
+            for key, message in table.items():
+                with self.subTest(table=label, key=key):
+                    self.assertIsNone(glued.search(message), message)
+
+    def test_the_short_name_of_the_driver_is_used_in_the_interface_in_both_languages(self):
+        names = {"es": "Driver LCD CyberPowerPC", "en": "CyberPowerPC LCD driver"}
+        for language, table in (("es", js_table("es")), ("en", js_table("en"))):
+            with self.subTest(language=language):
+                self.assertEqual(table["name"], names[language])
+                self.assertEqual(table["panel.title"], names[language])
+                for key, message in table.items():
+                    if key.startswith("tooltip."):
+                        self.assertTrue(message.startswith(names[language] + ": "), message)
+                for message in MENSAJES[language].values():
+                    self.assertNotRegex(message, r"(?i)pantalla LCD CyberPowerPC|LCD display")
+        for language in ("es", "en"):
+            for key in ("log.found", "log.not_found", "log.no_permission", "log.disconnected"):
+                with self.subTest(language=language, key=key):
+                    self.assertTrue(MENSAJES[language][key].startswith(names[language] + ": "), MENSAJES[language][key])
+
     def test_every_error_code_of_the_helper_has_a_text_in_both_languages(self):
         # The code check lives in the launcher, the rest in control.py.
         codes = set()
-        for name in ("pantalla_disipador.py", "cooler_lcd/control.py"):
+        for name in ("driver_lcd.py", "cooler_lcd/control.py"):
             codes |= set(re.findall(r'ControlError\("([a-z_]+)"\)', (MODULE / name).read_text()))
         self.assertLessEqual({"no_autorizado", "copia_distinta", "no_instalado", "root"}, codes)
         extra = {"salida_invalida", "arranque", "interrumpida"}  # raised by Estado.js and the widget
@@ -409,11 +436,11 @@ class QmlRuleTests(unittest.TestCase):
         self.assertIn('readonly property string moduleDirectory: Lanzador.directory(Qt.resolvedUrl("."))', source)
         self.assertIn('"directory": function () { return widget.moduleDirectory; }', source)
         self.assertEqual(source.count('"command": command'), 1)  # Only createObject's initial value of the process.
-        self.assertNotRegex(source, r"/usr/bin/python3|pantalla_disipador\.py|\"-I\"|\"-B\"")
+        self.assertNotRegex(source, r"/usr/bin/python3|driver_lcd\.py|\"-I\"|\"-B\"")
         self.assertNotRegex(source, r"\b(sh|bash)\b\s*[\",]\s*-c|\"-c\"")
         self.assertNotRegex(source, r"Quickshell\.execDetached|Qt\.openUrlExternally")
         script = (MODULE / "Lanzador.js").read_text()
-        self.assertEqual(script.count('["/usr/bin/python3", "-I", "-B", folder + "/pantalla_disipador.py", name]'), 1)
+        self.assertEqual(script.count('["/usr/bin/python3", "-I", "-B", folder + "/driver_lcd.py", name]'), 1)
 
     def test_widget_forwards_every_process_event_to_the_tested_run_logic(self):
         # What happens with those events (order, exit code, watchdog, late events, destruction) is
@@ -650,7 +677,7 @@ class WidgetGlueTests(unittest.TestCase):
         })()''' % ACTIVE_REPORT)
         self.assertEqual(got["during"], {
             "started": True, "processes": 1, "runId": 1, "launched": True, "watchdog": 30000, "timerRunning": True,
-            "interval": 30000, "command": ["/usr/bin/python3", "-I", "-B", "/m/pantalla_disipador.py", "estado"],
+            "interval": 30000, "command": ["/usr/bin/python3", "-I", "-B", "/m/driver_lcd.py", "estado"],
             "log": ["running:1:true"]})
         self.assertEqual(got["afterOutput"], {"log": ["running:1:true"], "launched": True})
         self.assertEqual(got["log"], ["running:1:true", "destroy:1"])
@@ -1330,7 +1357,7 @@ class JsBehaviourTests(unittest.TestCase):
                 nothing: Lanzador.directory(undefined)
             };
         })()''')
-        self.assertEqual(got["command"], ["/usr/bin/python3", "-I", "-B", "/home/u/m/pantalla_disipador.py", "activar"])
+        self.assertEqual(got["command"], ["/usr/bin/python3", "-I", "-B", "/home/u/m/driver_lcd.py", "activar"])
         self.assertEqual(got["unknown"], "unknown action")
         self.assertEqual(got["inherited"], "unknown action")
         for case in ("relative", "empty", "missing"):
@@ -1355,7 +1382,7 @@ class JsBehaviourTests(unittest.TestCase):
             }
             return state.commands;
         })()''')
-        self.assertEqual(got, {str(number): ["/usr/bin/python3", "-I", "-B", "/home/u/m/pantalla_disipador.py", name]
+        self.assertEqual(got, {str(number): ["/usr/bin/python3", "-I", "-B", "/home/u/m/driver_lcd.py", name]
                                for number, name in ((1, "estado"), (2, "activar"), (3, "desactivar"))})
 
     def test_a_module_folder_that_is_not_usable_fails_the_start_and_launches_nothing(self):
