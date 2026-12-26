@@ -352,14 +352,23 @@ class InstallScriptTests(unittest.TestCase):
         self.assertFalse((self.root / UDEV_RULE).exists())
 
     def test_uninstall_does_not_claim_success_when_the_service_cannot_be_removed(self):
-        for language, incomplete, success in (("en_US.UTF-8", "Uninstall incomplete", "Permissions removed"),
-                                              ("es_ES.UTF-8", "Desinstalación incompleta", "Permisos retirados")):
+        for language, incomplete, success, notes in (
+                ("en_US.UTF-8", "Uninstall incomplete", "Permissions removed",
+                 ("may last until you unplug the USB cable or reboot",
+                  "the display keeps the last values sent",
+                  "nct6775 stays loaded until reboot")),
+                ("es_ES.UTF-8", "Desinstalación incompleta", "Permisos retirados",
+                 ("puede seguir hasta que desconectes el USB o reinicies",
+                  "la pantalla conserva los últimos valores enviados",
+                  "nct6775 sigue cargado hasta reiniciar"))):
             with self.subTest(language=language):
                 self.stub("python3", "#!/bin/bash\nexit 1\n")
                 (self.root / UDEV_RULE).write_text("rule\n")
                 result = self.run_script("desinstalar-permisos.sh", language=language)
                 self.assertEqual(result.returncode, 1)
                 self.assertIn(incomplete, result.stderr)
+                for note in notes:
+                    self.assertIn(note, result.stderr)
                 self.assertNotIn(success, result.stdout + result.stderr)
         # When everything works the success message is still shown, with exit status 0.
         self.stub("python3")

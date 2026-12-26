@@ -99,8 +99,12 @@ actualizarlo, pero un servicio ya en marcha no se detiene solo.
 
    El script también desactiva el servicio de usuario (con la orden `desactivar`, que importa el
    paquete desde el disco sin comprobarlo para poder funcionar tras una revocación; por eso no
-   debe lanzarse desde una copia editable) y llama a `sudo` solo si hay algo que quitar. `nct6775` sigue cargado hasta el siguiente reinicio, y el acceso a la pantalla ya
-   concedido puede durar hasta que desconectes el USB o reinicies.
+   debe lanzarse desde una copia editable) y llama a `sudo` solo si hay algo que quitar.
+   `nct6775` sigue cargado hasta el siguiente reinicio, y el acceso a la pantalla ya concedido
+   puede durar hasta que desconectes el USB o reinicies. Si no puede quitar el servicio de
+   usuario, quita igualmente la regla udev y la carga de `nct6775`, pero termina con código 1 y
+   el mensaje «Desinstalación incompleta»: en ese caso sigue los pasos manuales de la sección
+   siguiente («Si ya quitaste el módulo sin desinstalar antes») para retirar el servicio.
 3. Deshabilita y quita el módulo con `swayshellctl`:
 
    ```

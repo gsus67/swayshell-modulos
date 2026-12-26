@@ -146,6 +146,8 @@ fi
 if (( status != 0 )); then
   say 'Desinstalación incompleta: el servicio de usuario no se ha podido retirar (mira el mensaje anterior); la regla udev y la carga de nct6775 ya no están.' \
       'Uninstall incomplete: the user service could not be removed (see the message above); the udev rule and the nct6775 autoload are gone.' >&2
+  say 'El acceso ya concedido a la pantalla puede seguir hasta que desconectes el USB o reinicies; la pantalla conserva los últimos valores enviados; nct6775 sigue cargado hasta reiniciar.' \
+      'The access already granted to the display may last until you unplug the USB cable or reboot; the display keeps the last values sent; nct6775 stays loaded until reboot.' >&2
   exit "$status"
 fi
 say 'Permisos retirados. El acceso ya concedido a la pantalla puede seguir hasta que desconectes el USB o reinicies; la pantalla conserva los últimos valores enviados; nct6775 sigue cargado hasta reiniciar.' \

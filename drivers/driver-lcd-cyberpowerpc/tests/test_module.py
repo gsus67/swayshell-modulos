@@ -2,6 +2,7 @@
 import ast
 import json
 import re
+import shutil
 import stat
 import subprocess
 import unittest
@@ -62,13 +63,21 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(self.manifest["id"], "driver-lcd-cyberpowerpc")
 
     def test_the_parent_folder_is_drivers_in_the_source_tree(self):
-        # The source tree is a git checkout: .git sits beside the module (module in the repository root)
-        # or one level above (module in drivers/). The installed copy sits under "modules" and the
-        # trusted copy under module-trust, and neither has .git (the installer leaves it out), so only
-        # those are skipped.
-        candidates = [MODULE.parent] + MODULE.parents[1:2]
-        if not any((folder / ".git").exists() for folder in candidates):
-            self.skipTest(f"not the source tree (no .git in {[str(folder) for folder in candidates]})")
+        # The source tree is a git checkout whose top level is two folders above the module
+        # (repository/drivers/<module>) and that has its own "drivers" folder. An installed copy
+        # (for instance under ~/.config/swayshell, which may itself be a git repository) does not
+        # satisfy both conditions, so it is skipped instead of failing.
+        git = shutil.which("git")
+        if git is None:
+            self.skipTest("git is not installed: cannot tell whether this is the source tree")
+        try:
+            top = subprocess.run([git, "rev-parse", "--show-toplevel"], cwd=MODULE, check=True,  # noqa: S603 - fixed git from shutil.which, fixed arguments, no shell
+                                 capture_output=True, text=True, timeout=30).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            self.skipTest("git cannot tell the repository top level: not the source tree")
+        root = MODULE.parents[1]
+        if Path(top).resolve() != root or not (root / "drivers").is_dir():
+            self.skipTest(f"not the source tree (git top level {top!r}, expected {str(root)!r} with a drivers folder)")
         self.assertEqual(MODULE.parent.name, "drivers")
 
     def test_visible_name_is_short_enough_and_the_manifest_has_no_kind(self):
