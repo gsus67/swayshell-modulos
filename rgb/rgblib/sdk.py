@@ -219,7 +219,7 @@ def assign_labels(modes, limit=80):
         number = 1
         while label in taken:
             number += 1
-            suffix = " (%d)" % number
+            suffix = f" ({number})"
             label = mode.base[: limit - len(suffix)].rstrip() + suffix
         mode._label = label
         taken.add(label)
@@ -458,7 +458,7 @@ class Client:
         if count > 128 or len(body) != 4 + (count * 4 if self.version >= 6 else 0):
             raise protocol_error()
         if self.version >= 6:
-            ids = list(struct.unpack_from("<%dI" % count, body, 4))
+            ids = list(struct.unpack_from(f"<{count}I", body, 4))
         else:
             ids = list(range(count))
         if len(set(ids)) != len(ids):

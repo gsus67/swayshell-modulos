@@ -22,7 +22,7 @@ class ManifestTest(unittest.TestCase):
     def test_identity(self):
         self.assertEqual(self.data["id"], ROOT.name)
         self.assertRegex(self.data["id"], r"^[a-z][a-z0-9-]{0,63}$")
-        self.assertEqual(self.data["nameKey"], "module.%s.name" % self.data["id"])
+        self.assertEqual(self.data["nameKey"], f"module.{self.data['id']}.name")
 
     def test_widget_is_mandatory_and_files_exist(self):
         for key in ("widget", "panel"):
@@ -57,11 +57,11 @@ class ManifestTest(unittest.TestCase):
 
     def test_readme_uses_the_real_commands_and_declares_the_packages(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        for command in ("swayshellctl module install ./%s" % self.data["id"],
-                        "swayshellctl module trust %s" % self.data["id"],
-                        "swayshellctl enable %s" % self.data["id"]):
+        for command in (f"swayshellctl module install ./{self.data['id']}",
+                        f"swayshellctl module trust {self.data['id']}",
+                        f"swayshellctl enable {self.data['id']}"):
             self.assertIn(command, readme)
-        self.assertIsNone(re.search(r"^swayshell (module|enable)\b", readme, re.M))
+        self.assertIsNone(re.search(r"^swayshell (module|enable)\b", readme, re.MULTILINE))
         for name in self.data["packages"]["optional"]:
             self.assertIn(name, readme)
 

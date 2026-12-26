@@ -26,9 +26,9 @@ import importlib.machinery
 import importlib.util
 import json
 import os
-from pathlib import Path
 import stat
 import sys
+from pathlib import Path
 
 MODULE_ID = "driver-lcd-cyberpowerpc"
 MAX_BYTES = 5 * 1024 * 1024  # The module installer's own size limit.

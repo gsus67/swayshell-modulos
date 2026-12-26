@@ -20,7 +20,7 @@ class ServiceTest(TempHome):
 
     def test_unit_text_has_expected_hardening(self):
         text = service.unit_text(paths.engine_path())
-        self.assertIn('ExecStart="%s"' % paths.engine_path(), text)
+        self.assertIn(f'ExecStart="{paths.engine_path()}"', text)
         self.assertIn("WantedBy=default.target", text)
         self.assertIn("NoNewPrivileges=true", text)
         self.assertIn("UMask=0077", text)
@@ -32,12 +32,12 @@ class ServiceTest(TempHome):
     def test_unit_confines_the_engine_to_its_state_and_runtime_folders(self):
         text = service.unit_text(paths.engine_path())
         for line in ("PrivateTmp=true", "ProtectSystem=strict", "ProtectHome=read-only",
-                     "LockPersonality=true", 'ReadWritePaths=%%t "%s"' % paths.state_dir()):
+                     "LockPersonality=true", f'ReadWritePaths=%t "{paths.state_dir()}"'):
             self.assertIn(line + "\n", text)
         families = [l for l in text.splitlines() if l.startswith("RestrictAddressFamilies=")]
         self.assertEqual(families, ["RestrictAddressFamilies=AF_UNIX AF_NETLINK"])
         # La única línea con %t es la de escritura; el resto de especificadores no se usan.
-        self.assertEqual([l for l in text.splitlines() if "%" in l], ['ReadWritePaths=%%t "%s"' % paths.state_dir()])
+        self.assertEqual([l for l in text.splitlines() if "%" in l], [f'ReadWritePaths=%t "{paths.state_dir()}"'])
 
     def test_enable_creates_the_private_state_folder_the_unit_may_write(self):
         self.make_engine()

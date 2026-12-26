@@ -41,7 +41,7 @@ def socket_path():
     runtime = os.environ.get("XDG_RUNTIME_DIR", "")
     if runtime and os.path.isabs(runtime):
         return Path(runtime) / (NAME + ".sock")
-    return Path("/run/user/%d" % os.getuid()) / (NAME + ".sock")
+    return Path(f"/run/user/{os.getuid()}") / (NAME + ".sock")
 
 
 def module_dir():

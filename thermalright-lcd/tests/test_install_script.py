@@ -94,11 +94,11 @@ class InstallScriptTest(unittest.TestCase):
 
     def setUp(self):
         if "sudo" not in self.present:
-            self.fail("falta %s: sin él la prueba no puede comprobar que el guion lo llama por la ruta "
-                      "absoluta (el guion lo exige; instala el paquete sudo de Fedora)" % SUDO)
+            self.fail(f"falta {SUDO}: sin él la prueba no puede comprobar que el guion lo llama por la ruta "
+                      "absoluta (el guion lo exige; instala el paquete sudo de Fedora)")
 
     def environment(self, language="es_ES.UTF-8"):
-        return {"LANG": language, "PATH": "%s:/usr/bin" % self.pathfakes, "TMPDIR": str(self.work),
+        return {"LANG": language, "PATH": f"{self.pathfakes}:/usr/bin", "TMPDIR": str(self.work),
                 "HOME": str(self.temp)}
 
     def run_in_barrier(self, command, language="es_ES.UTF-8"):
@@ -121,8 +121,8 @@ class InstallScriptTest(unittest.TestCase):
         others = ["/usr/bin/" + name for name in self.present if name != "sudo"]
         done = self.run_in_barrier([
             "/usr/bin/bash", "-c",
-            'S=/usr/bin/sudo; "$S" -- /usr/bin/true; echo "$(/usr/bin/sudo -- /usr/bin/true)"; '
-            'sudo -- /usr/bin/true; for tool in "$@"; do "$tool" /usr/bin/true; done; id -u',
+            ('S=/usr/bin/sudo; "$S" -- /usr/bin/true; echo "$(/usr/bin/sudo -- /usr/bin/true)"; '
+             'sudo -- /usr/bin/true; for tool in "$@"; do "$tool" /usr/bin/true; done; id -u'),
             "control", *others])
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         calls = markers(done.stdout)
@@ -182,8 +182,8 @@ class InstallScriptTest(unittest.TestCase):
                 self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
                 commands = markers(done.stdout)
                 triggers = [[SUDO, "--", "/usr/bin/udevadm", "trigger", "--subsystem-match=usb",
-                             "--attr-match=idVendor=%04x" % device["vendor"],
-                             "--attr-match=idProduct=%04x" % device["product"], "--action=add"]
+                             f"--attr-match=idVendor={device['vendor']:04x}",
+                             f"--attr-match=idProduct={device['product']:04x}", "--action=add"]
                             for device in devices.DEVICES]
                 self.assertEqual(len(commands), 2 + len(triggers), commands)
                 self.assertEqual(commands[0][:3], [SUDO, "--", "/usr/bin/install"])

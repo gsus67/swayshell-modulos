@@ -33,8 +33,8 @@ def unit_text(binary, state=None):
         "\n"
         "[Service]\n"
         "Type=simple\n"
-        'ExecStart="%s"\n' % path
-        + "Environment=QT_QPA_PLATFORM=offscreen\n"
+        f'ExecStart="{path}"\n'
+        "Environment=QT_QPA_PLATFORM=offscreen\n"
         "Restart=on-failure\n"
         "RestartSec=3\n"
         "UMask=0077\n"
@@ -42,8 +42,8 @@ def unit_text(binary, state=None):
         "PrivateTmp=true\n"
         "ProtectSystem=strict\n"
         "ProtectHome=read-only\n"
-        'ReadWritePaths=%%t "%s"\n' % state_path
-        + "RestrictAddressFamilies=AF_UNIX AF_NETLINK\n"
+        f'ReadWritePaths=%t "{state_path}"\n'
+        "RestrictAddressFamilies=AF_UNIX AF_NETLINK\n"
         "LockPersonality=true\n"
         "\n"
         "[Install]\n"

@@ -7,7 +7,6 @@ status, the text, and whether the edited code ran (it would create a marker file
 import ast
 import json
 import os
-from pathlib import Path
 import re
 import shlex
 import shutil
@@ -15,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import driver_lcd as launcher
@@ -386,7 +386,7 @@ class PinnedRecordTests(LauncherTestCase):
             return control.unit_content(self.copy)
 
     def service_command(self, text):
-        line = re.search(r"^ExecStart=(.*)$", text, re.M).group(1)
+        line = re.search(r"^ExecStart=(.*)$", text, re.MULTILINE).group(1)
         words = shlex.split(line)
         self.assertEqual(words[0], "/usr/bin/python3")
         return [sys.executable, *words[1:]]

@@ -10,6 +10,7 @@ import tempfile
 import unicodedata
 import unittest
 from pathlib import Path
+from typing import ClassVar
 
 from cooler_lcd import control
 from cooler_lcd.textos import MENSAJES
@@ -138,10 +139,10 @@ def production_python():
 
 def js_table(name):
     source = (MODULE / "Textos.js").read_text()
-    block = re.search(rf"const {name} = \{{\n(.*?)\n\}};", source, re.S)
+    block = re.search(rf"const {name} = \{{\n(.*?)\n\}};", source, re.DOTALL)
     if not block:
         raise AssertionError(f"table {name} not found in Textos.js")
-    entries = re.findall(r'^\s*"([^"]+)":\s*"((?:[^"\\]|\\.)*)",?\s*$', block.group(1), re.M)
+    entries = re.findall(r'^\s*"([^"]+)":\s*"((?:[^"\\]|\\.)*)",?\s*$', block.group(1), re.MULTILINE)
     return dict(entries)
 
 
@@ -407,8 +408,8 @@ class PackageLimitTests(unittest.TestCase):
                         'case "$XDG_CONFIG_HOME" in /*) base=$XDG_CONFIG_HOME ;; *) base=$HOME/.config ;; esac',
                         'rm -f "$base/systemd/user/driver-lcd-cyberpowerpc.service"',
                         "systemctl --user daemon-reload",
-                        "sudo rm -f /etc/udev/rules.d/70-driver-lcd-cyberpowerpc-5131.rules "
-                        "/etc/modules-load.d/driver-lcd-cyberpowerpc-5131.conf",
+                        ("sudo rm -f /etc/udev/rules.d/70-driver-lcd-cyberpowerpc-5131.rules "
+                         "/etc/modules-load.d/driver-lcd-cyberpowerpc-5131.conf"),
                         "sudo udevadm control --reload-rules",
                         "sudo udevadm trigger --subsystem-match=hidraw"):
             with self.subTest(command=command):
@@ -452,7 +453,7 @@ class PackageLimitTests(unittest.TestCase):
                 self.assertNotRegex(hint, r"(?i)\.config|XDG_CONFIG_HOME")
         # What the helper tells the panel to run is tested in test_control.py (the authorized copy).
         source = (MODULE / "cooler_lcd/control.py").read_text()
-        body = re.search(r"def permissions_command\(\):(.*?)\n\n\ndef ", source, re.S).group(1)
+        body = re.search(r"def permissions_command\(\):(.*?)\n\n\ndef ", source, re.DOTALL).group(1)
         self.assertIn("module_dir()", body)
         self.assertNotIn("installed_dir", body)
 
@@ -695,7 +696,7 @@ class QmlRuleTests(unittest.TestCase):
 
     def test_widget_does_nothing_when_it_is_loaded(self):
         source = self.sources["Widget.qml"]
-        completed = re.search(r"Component\.onCompleted:\s*\{(.*?)\n    \}", source, re.S)
+        completed = re.search(r"Component\.onCompleted:\s*\{(.*?)\n    \}", source, re.DOTALL)
         self.assertIsNotNone(completed)
         body = completed.group(1)
         self.assertIn("Estado.subscribe(subscriber)", body)
@@ -744,7 +745,7 @@ class QmlRuleTests(unittest.TestCase):
         self.assertIn('"finish": function (text, code) { Estado.finish(text, code); }', source)
         self.assertIn('"fail": function (code) { Estado.fail(code); }', source)
         self.assertIn("widget.run.launch(name, Estado.watchdogMs(name))", source)
-        destruction = re.search(r"Component\.onDestruction:\s*\{(.*?)\n    \}", source, re.S)
+        destruction = re.search(r"Component\.onDestruction:\s*\{(.*?)\n    \}", source, re.DOTALL)
         self.assertIsNotNone(destruction)
         self.assertIn("Estado.unsubscribe(subscriber)", destruction.group(1))
         self.assertIn("Estado.clearRunner(runner)", destruction.group(1))
@@ -778,7 +779,7 @@ class QmlRuleTests(unittest.TestCase):
         for action in ("activar", "desactivar"):
             self.assertRegex(source, rf'onClicked:\s*panel\.start\("{action}"\)')
         # The one automatic request is the read-only check, made when the user opens the panel.
-        completed = re.search(r"Component\.onCompleted:\s*\{(.*?)\n    \}", source, re.S)
+        completed = re.search(r"Component\.onCompleted:\s*\{(.*?)\n    \}", source, re.DOTALL)
         self.assertIsNotNone(completed)
         self.assertEqual(re.findall(r'start\("([a-z]+)"\)', completed.group(1)), ["estado"])
 
@@ -791,7 +792,7 @@ class WatchdogTests(unittest.TestCase):
 
     def watchdogs(self):
         source = (MODULE / "Estado.js").read_text()
-        block = re.search(r"const WATCHDOG_MS = \{(.*?)\};", source, re.S)
+        block = re.search(r"const WATCHDOG_MS = \{(.*?)\};", source, re.DOTALL)
         self.assertIsNotNone(block)
         return {name: int(value) for name, value in re.findall(r'"([a-z]+)":\s*(\d+)', block.group(1))}
 
@@ -953,7 +954,7 @@ class WidgetGlueTests(unittest.TestCase):
             return {during: during, afterOutput: afterOutput, log: rig.log, launched: rig.widget.launched,
                     timerRunning: rig.timer.running(), report: rig.widget.report, errorCode: rig.widget.errorCode,
                     shared: Estado.get(), action: Estado.action()};
-        })()''' % ACTIVE_REPORT)
+        })()'''.replace("%s", ACTIVE_REPORT))
         self.assertEqual(got["during"], {
             "started": True, "processes": 1, "runId": 1, "launched": True, "watchdog": 30000, "timerRunning": True,
             "interval": 30000, "command": ["/usr/bin/python3", "-I", "-B", "/m/driver_lcd.py", "estado"],
@@ -975,7 +976,7 @@ class WidgetGlueTests(unittest.TestCase):
             rig.processes[0].output('%s');
             return {watchdog: watchdog, waiting: waiting, log: rig.log, launched: rig.widget.launched,
                     report: rig.widget.report};
-        })()''' % ACTIVE_REPORT)
+        })()'''.replace("%s", ACTIVE_REPORT))
         self.assertEqual(got["watchdog"], 90000)
         self.assertEqual(got["waiting"], {"launched": True, "log": ["running:1:true"]})
         self.assertEqual(got["log"], ["running:1:true", "destroy:1"])
@@ -1010,7 +1011,7 @@ class WidgetGlueTests(unittest.TestCase):
             rig.processes[1].output('%s');
             rig.processes[1].exit(0, 0);
             return {expired: expired, second: second, stale: stale, log: rig.log, report: rig.widget.report};
-        })()''' % (ACTIVE_REPORT, ACTIVE_REPORT))
+        })()'''.replace("%s", ACTIVE_REPORT))
         self.assertEqual(got["expired"], {"errorCode": "tiempo_agotado", "launched": False, "timerRunning": False,
                                           "log": ["running:1:true", "signal:1:9"]})
         self.assertEqual(got["second"], {"processes": 2, "runId": 2})
@@ -1763,7 +1764,7 @@ class JsBehaviourTests(unittest.TestCase):
 
 
 class PythonRuleTests(unittest.TestCase):
-    BANNED_IMPORTS = {"socket", "ssl", "http", "urllib", "requests", "ftplib", "smtplib", "telnetlib",
+    BANNED_IMPORTS: ClassVar[set] = {"socket", "ssl", "http", "urllib", "requests", "ftplib", "smtplib", "telnetlib",
                       "xmlrpc", "pickle", "ctypes"}
 
     def test_production_python_compiles_and_avoids_dangerous_constructs(self):

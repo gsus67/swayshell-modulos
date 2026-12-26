@@ -140,8 +140,8 @@ def find_rcc(pkg_config):
 
 def qrc_text(catalog):
     from xml.sax.saxutils import escape
-    return ('<RCC><qresource prefix="/"><file alias="i18n/messages.json">%s</file></qresource></RCC>\n'
-            % escape(str(catalog)))
+    return ('<RCC><qresource prefix="/"><file alias="i18n/messages.json">'
+            f'{escape(str(catalog))}</file></qresource></RCC>\n')
 
 
 def build(root):
@@ -213,7 +213,7 @@ def _build_locked(root, cache, compiler, rcc, flags):
         (work / "resources.qrc").write_text(qrc_text(root / "i18n" / "messages.json"), encoding="utf-8")
         run([rcc, "--name", "translations", str(work / "resources.qrc"), "-o", str(work / "translations.cpp")])
         target = work / "engine"
-        command = [compiler, *FLAGS, '-DTLCD_VERSION="%s"' % VERSION, "-I", str(root / "src"),
+        command = [compiler, *FLAGS, f'-DTLCD_VERSION="{VERSION}"', "-I", str(root / "src"),
                    *[str(root / "src" / name) for name in SOURCES], str(work / "translations.cpp"),
                    "-o", str(target), *flags]
         run(command)

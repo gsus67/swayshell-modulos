@@ -27,10 +27,9 @@ class MainTests(unittest.TestCase):
                 patch("cooler_lcd.__main__.send", side_effect=["found", "found", "no_permission"]), \
                 patch("cooler_lcd.__main__.time.sleep", side_effect=[None, None, KeyboardInterrupt]), \
                 patch("cooler_lcd.__main__.logging.basicConfig"), \
-                patch("cooler_lcd.__main__.logging.info") as info:
-            with self.assertRaises(KeyboardInterrupt):
-                main()
-        self.assertEqual(info.call_args_list, [call(MENSAJES["en"]["log.found"]),
+                patch("cooler_lcd.__main__.LOG") as log, self.assertRaises(KeyboardInterrupt):
+            main()
+        self.assertEqual(log.info.call_args_list, [call(MENSAJES["en"]["log.found"]),
                                                call(MENSAJES["en"]["log.no_permission"])])
 
     def test_sends_celsius_reports_on_fixed_one_second_ticks_and_keeps_retrying(self):
@@ -44,9 +43,9 @@ class MainTests(unittest.TestCase):
                 patch("cooler_lcd.__main__.send", side_effect=["not_found", "no_permission", "disconnected", "found"]) as send, \
                 patch("cooler_lcd.__main__.time.monotonic", side_effect=[0, 0.2, 1, 1.2, 2, 2.2, 3, 3.2]), \
                 patch("cooler_lcd.__main__.time.sleep", side_effect=[None, None, None, KeyboardInterrupt]) as sleep, \
-                patch("cooler_lcd.__main__.logging.info"):
-            with self.assertRaises(KeyboardInterrupt):
-                main()
+                patch("cooler_lcd.__main__.LOG"), \
+                self.assertRaises(KeyboardInterrupt):
+            main()
         self.assertEqual(build.call_args_list, [call(readings)] * 4)
         self.assertEqual(send.call_args_list, [call(report)] * 4)
         self.assertEqual(sensors.sample.call_count, 4)

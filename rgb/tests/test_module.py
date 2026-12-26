@@ -299,7 +299,7 @@ class PlainTextTest(unittest.TestCase):
             for token in ("Text.RichText", "Text.StyledText", "Text.MarkdownText", "Text.AutoText"):
                 self.assertNotIn(token, source, name)
             for item in ("Label", "TextEdit", "TextArea", "ToolTip", "StyledText"):
-                self.assertNotRegex(source, r"(?<![A-Za-z.])%s\s*\{" % item, name)
+                self.assertNotRegex(source, rf"(?<![A-Za-z.]){item}\s*\{{", name)
 
     def test_only_the_fixed_web_hub_address_is_opened(self):
         for name, source in self.qml():
@@ -349,7 +349,7 @@ class TreeTest(unittest.TestCase):
             with open(path, "rb") as handle:
                 content = handle.read().decode("utf-8", "replace").lower()
             for word in FORBIDDEN:
-                self.assertNotIn(word, content, "%s: %s" % (path, word))
+                self.assertNotIn(word, content, f"{path}: {word}")
 
     def test_this_test_file_only_builds_forbidden_words(self):
         # El propio archivo de pruebas no debe contener las palabras en claro.
@@ -525,8 +525,8 @@ class CorsairScriptTest(unittest.TestCase):
         stub = os.path.join(base, "fake-sudo")
         lines = (
             "#!/usr/bin/bash",
-            "printf '%%s\\n' \"$@\" >> '%s'" % log,
-            "cp -- \"${@: -2:1}\" '%s'" % copy,
+            f"printf '%s\\n' \"$@\" >> '{log}'",
+            f"cp -- \"${{@: -2:1}}\" '{copy}'",
         )
         with open(stub, "w", encoding="utf-8") as handle:
             handle.write("\n".join(lines) + "\n")
@@ -535,7 +535,7 @@ class CorsairScriptTest(unittest.TestCase):
         replaced = self.source.replace("/usr/bin/sudo", stub)
         self.assertNotIn("/usr/bin/sudo", replaced)
         self.assertEqual(replaced.count('RULE_DIR="/etc/udev/rules.d"'), 1)
-        replaced = replaced.replace('RULE_DIR="/etc/udev/rules.d"', 'RULE_DIR="%s"' % rules)
+        replaced = replaced.replace('RULE_DIR="/etc/udev/rules.d"', f'RULE_DIR="{rules}"')
         # Los comentarios del script citan «/etc/udev/rules.d» para el lector;
         # lo que se ejecuta no puede nombrar ninguna ruta real del sistema.
         executable = [

@@ -6,6 +6,7 @@ compilador ni Qt."""
 import os
 import unittest
 from pathlib import Path
+from typing import ClassVar
 from unittest import mock
 
 from tlcd import build
@@ -80,7 +81,7 @@ class ToolchainEnvironmentTest(unittest.TestCase):
             return {"ok": True, "message": "", "path": "/fake/engine"}
 
         class Probe(test_engine_real.RealEngineTest):
-            _class_cleanups = []
+            _class_cleanups: ClassVar[list] = []
 
         before = dict(os.environ)
         with mock.patch.dict(os.environ, USER_ENVIRONMENT, clear=True), \

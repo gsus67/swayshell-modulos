@@ -67,7 +67,7 @@ class PanelLifecycleRuntimeTest(unittest.TestCase):
         self.assertEqual(sorted(used - defined), [])
         qmldir = (QML_DIR / "stubs" / "qs" / "core" / "qmldir").read_text(encoding="utf-8")
         for name in ("Theme", "I18n", "Icons", "BarModule"):
-            self.assertRegex(qmldir, r"\b%s 1\.0 %s\.qml" % (name, name))
+            self.assertRegex(qmldir, rf"\b{name} 1\.0 {name}\.qml")
 
     def test_runtime_warning_patterns_catch_binding_errors(self):
         for line in ('Panel.qml:195:17: Unable to assign [undefined] to QColor', "TypeError: Cannot read property 'x' of undefined",

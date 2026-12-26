@@ -29,7 +29,7 @@ def translate(source, *values):
     if not isinstance(text, str):
         text = source
     for index, value in enumerate(values, 1):
-        text = text.replace("%%%d" % index, str(value))
+        text = text.replace(f"%{index}", str(value))
     return text
 
 

@@ -19,7 +19,7 @@ CORSAIR = ("1b1c", "2b0d")
 # misma línea; una prueba lo comprueba).
 CORSAIR_RULE_PATH = "/etc/udev/rules.d/70-swayshell-rgb-corsair.rules"
 CORSAIR_RULE_LINE = (
-    'SUBSYSTEM=="hidraw", ATTRS{idVendor}=="%s", ATTRS{idProduct}=="%s", TAG+="uaccess"' % CORSAIR
+    f'SUBSYSTEM=="hidraw", ATTRS{{idVendor}}=="{CORSAIR[0]}", ATTRS{{idProduct}}=="{CORSAIR[1]}", TAG+="uaccess"'
 )
 
 # Pantalla LCD USB: nunca se lista, se expone ni se controla desde aquí.

@@ -78,8 +78,8 @@ FLAGS = ("--unshare-user", "--unshare-ipc", "--unshare-pid", "--unshare-net", "-
 def require():
     """Falla si no está bubblewrap; las pruebas con la barrera nunca se saltan."""
     if not (os.path.isfile(BWRAP) and os.access(BWRAP, os.X_OK)):
-        raise AssertionError("falta %s (paquete bubblewrap de Fedora): sin él no se puede aislar el motor "
-                             "ni los guiones, y esas pruebas no se saltan" % BWRAP)
+        raise AssertionError(f"falta {BWRAP} (paquete bubblewrap de Fedora): sin él no se puede aislar el motor "
+                             "ni los guiones, y esas pruebas no se saltan")
 
 
 def command(argv, writable=(), overlays=(), readonly=()):
@@ -131,13 +131,14 @@ def confined_execute(real_execute, folder, tools):
     def execute(argv, **options):
         program = Path(str(argv[0]))
         if not program.is_absolute():
-            raise AssertionError("orden con un programa sin ruta absoluta, no se ejecuta fuera de la barrera: %r" % (list(argv),))
+            raise AssertionError(f"orden con un programa sin ruta absoluta, no se ejecuta fuera de la barrera: {list(argv)!r}")
         resolved = program.resolve()
         if resolved.is_relative_to(folder):
             argv = command(argv, writable=[folder])
         elif str(resolved) not in allowed:
-            raise AssertionError("programa que no es el compilador, pkg-config ni rcc (%s) ni está en la carpeta de la prueba (%s), "
-                                 "no se ejecuta fuera de la barrera: %r" % (", ".join(sorted(allowed)), folder, list(argv)))
+            names = ", ".join(sorted(allowed))
+            raise AssertionError(f"programa que no es el compilador, pkg-config ni rcc ({names}) ni está en la carpeta de la prueba ({folder}), "
+                                 f"no se ejecuta fuera de la barrera: {list(argv)!r}")
         return real_execute(argv, **options)
 
     return execute
