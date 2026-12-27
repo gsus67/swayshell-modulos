@@ -465,8 +465,10 @@ class PackageLimitTests(unittest.TestCase):
         self.assertEqual(len(found), 1, "instalar-permisos.sh must assign rule='...' exactly once")
         rules = MODULE / "70-driver-lcd-cyberpowerpc-5131.rules"
         self.assertTrue(rules.is_file())
-        self.assertEqual(rules.read_text(encoding="utf-8"), found[0] + "\n")
+        self.assertEqual(rules.read_bytes(), (found[0] + "\n").encode())
         # The file name is the one the scripts and the README install and remove.
+        self.assertIn(rules.name, (MODULE / "README.md").read_text(encoding="utf-8"))
+        self.assertEqual(list(MODULE.glob("*.rules")), [rules])
         self.assertIn(f"rule_file=/etc/udev/rules.d/{rules.name}\n", script)
         self.assertIn(f"/etc/udev/rules.d/{rules.name}", (MODULE / "desinstalar-permisos.sh").read_text(encoding="utf-8"))
 
