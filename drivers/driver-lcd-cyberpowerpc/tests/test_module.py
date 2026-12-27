@@ -457,6 +457,19 @@ class PackageLimitTests(unittest.TestCase):
         self.assertIn("module_dir()", body)
         self.assertNotIn("installed_dir", body)
 
+    def test_the_rules_file_has_exactly_the_udev_rule_the_install_script_writes(self):
+        # The .rules file is the reference copy of the rule; instalar-permisos.sh writes its own (rule=...).
+        # They must not drift apart: the file holds that one line and nothing else.
+        script = (MODULE / "instalar-permisos.sh").read_text(encoding="utf-8")
+        found = re.findall(r"(?m)^rule='([^'\n]+)'$", script)
+        self.assertEqual(len(found), 1, "instalar-permisos.sh must assign rule='...' exactly once")
+        rules = MODULE / "70-driver-lcd-cyberpowerpc-5131.rules"
+        self.assertTrue(rules.is_file())
+        self.assertEqual(rules.read_text(encoding="utf-8"), found[0] + "\n")
+        # The file name is the one the scripts and the README install and remove.
+        self.assertIn(f"rule_file=/etc/udev/rules.d/{rules.name}\n", script)
+        self.assertIn(f"/etc/udev/rules.d/{rules.name}", (MODULE / "desinstalar-permisos.sh").read_text(encoding="utf-8"))
+
     def test_the_service_log_line_also_names_the_authorized_copy_in_both_languages(self):
         # The service runs from the editable copy, so whoever reads its journal must not be sent to the
         # permissions script of that copy either (same rule as hint.no_permission_generic).

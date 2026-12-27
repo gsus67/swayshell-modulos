@@ -64,7 +64,8 @@ la ruta real, o corrígela, antes de copiar una orden.)
 El script:
 
 - crea la regla udev `/etc/udev/rules.d/70-driver-lcd-cyberpowerpc-5131.rules`, que da acceso
-  (`uaccess`) únicamente al dispositivo `5131:2007` para el usuario con sesión activa;
+  (`uaccess`) únicamente al dispositivo `5131:2007` para el usuario con sesión activa (la misma
+  línea está en el módulo como `70-driver-lcd-cyberpowerpc-5131.rules`, y una prueba vigila que coincidan);
 - solo en la placa ASRock B840M-C (comprobada en `/sys/class/dmi/id`), carga `nct6775` y lo
   deja en `/etc/modules-load.d/driver-lcd-cyberpowerpc-5131.conf` para leer el ventilador de la CPU.
 
