@@ -18,7 +18,7 @@ from cooler_lcd.textos import MENSAJES
 MODULE = Path(__file__).resolve().parent.parent
 THIS_FILE = Path(__file__).resolve()
 ALLOWED_FIELDS = {"schema", "id", "name", "nameKey", "widget", "panel", "packages", "network",
-                  "defaultEnabled", "defaultSection", "settings", "permissions"}
+                  "defaultEnabled", "defaultSection", "settings", "permissions", "kind"}
 PERMISSIONS = {"files", "process", "network", "credentials", "auth", "firewall", "admin"}
 SECTIONS = {"left", "center-left", "center", "center-right", "right"}
 QML_NAME = re.compile(r"^[A-Z][A-Za-z0-9_]{0,63}\.qml$")
@@ -333,12 +333,11 @@ class ManifestTests(unittest.TestCase):
             else:
                 os.environ["XDG_CONFIG_HOME"] = saved
 
-    def test_visible_name_is_short_enough_and_the_manifest_has_no_kind(self):
+    def test_visible_name_is_short_enough_and_the_manifest_declares_a_driver(self):
         name = self.manifest["name"]
         self.assertEqual(name, "Driver LCD del disipador CyberPowerPC (cooler LCD, USB 5131:2007)")
         self.assertLessEqual(len(name), 80)
-        # swayshell does not accept the field yet.
-        self.assertNotIn("kind", self.manifest)
+        self.assertEqual(self.manifest["kind"], "driver")
 
     def test_qml_entry_points_exist_and_have_valid_names(self):
         for key in ("widget", "panel"):

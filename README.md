@@ -15,6 +15,8 @@ nuevos de hardware van en `drivers/`:
 Controladores disponibles:
 
 - `drivers/driver-lcd-cyberpowerpc`: driver LCD del disipador CyberPowerPC (cooler LCD, USB 5131:2007).
+  Su manifiesto declara `"kind": "driver"`, así que requiere swayshell 0.1.122 o posterior
+  (las versiones anteriores rechazan la clave).
 
 El formato del manifiesto y la autorización están descritos en `docs/MODULOS-EXTERNOS.md` de swayshell.
 
