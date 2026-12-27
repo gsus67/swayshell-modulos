@@ -11,7 +11,8 @@ Solo Sway y los repositorios oficiales de Fedora. Sin red y sin telemetría.
 
 ## Requisitos
 
-- Fedora con Sway y swayshell.
+- Fedora con Sway y swayshell 0.1.122 o posterior. El manifiesto declara `"kind": "driver"` y
+  las versiones anteriores de swayshell rechazan esa clave.
 - Paquetes de los repositorios oficiales: `python3` y `systemd` (ya vienen instalados).
 - Opcional: si existe `/usr/bin/nvidia-smi` se lee la GPU NVIDIA. El módulo no lo necesita,
   no lo declara como paquete y no pide instalar nada de repositorios de terceros.

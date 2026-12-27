@@ -1,6 +1,7 @@
 {
   "schema": 1,
   "id": "driver-lcd-cyberpowerpc",
+  "kind": "driver",
   "name": "Driver LCD del disipador CyberPowerPC (cooler LCD, USB 5131:2007)",
   "widget": "Widget.qml",
   "panel": "Panel.qml",
