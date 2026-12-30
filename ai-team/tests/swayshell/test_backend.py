@@ -264,6 +264,29 @@ class ChildLifetimeTests(BackendCase):
         self.assertLess(time.monotonic() - started, 10)
         self.assertTrue(wait_dead(self.pid()))
 
+    def leaver(self, redirect):
+        # Termina enseguida y deja en segundo plano un hijo de su grupo, cuyo pid queda en HOME/pid.
+        fake(self.bin, 'pi', 'import subprocess, sys\nfrom pathlib import Path\n'
+             f"child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']{redirect})\n"
+             "Path.home().joinpath('pid').write_text(str(child.pid))\nprint('1.0', flush=True)\n")
+
+    def test_background_child_dies_when_the_query_succeeds(self):
+        self.leaver(', stdout=subprocess.DEVNULL')
+        self.assertEqual(SYSTEM.capture([str(self.bin / 'pi')], 5), '1.0\n')
+        self.assertTrue(wait_dead(self.pid()))
+
+    def test_background_child_holding_the_output_dies_with_the_deadline(self):
+        self.leaver('')
+        self.assertEqual(SYSTEM.capture([str(self.bin / 'pi')], 2), '')
+        self.assertTrue(wait_dead(self.pid()))
+
+    def test_background_child_dies_after_a_dialogue_whose_main_process_ended(self):
+        self.leaver(', stdout=subprocess.DEVNULL')
+        with SYSTEM.dialogue([str(self.bin / 'pi')], 5) as dialogue:
+            self.assertEqual(dialogue.receive(), '1.0')
+            self.assertTrue(wait_dead(dialogue.child.pid))  # el principal ya terminó, sin recogerlo
+        self.assertTrue(wait_dead(self.pid()))
+
 
 class RoleTests(BackendCase):
     def config_dir(self):
