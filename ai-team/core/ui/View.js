@@ -1,7 +1,7 @@
 .pragma library
 .import "Text.js" as Words
 
-// Lógica de Panel.qml sin Qt ni estado, para poder ejecutarla en las pruebas (con node). El panel solo pinta
+// Lógica del panel sin Qt ni estado, para poder ejecutarla en las pruebas (con node). El panel solo pinta
 // y reenvía: qué texto toca, qué se guarda al pulsar y cuándo el campo de modelo vuelve a seguir lo vigente se decide aquí.
 
 const ROLE_IDS = ["plan", "code", "review", "simple"];
@@ -52,20 +52,20 @@ function usageLine(language, usage, agentId, loading) {
         return loading ? Words.t(language, "usage_loading") : "";
     if (row.state !== "ok")
         return Words.usageState(language, row.state);
-    return Words.usageText(language, row.windows);
+    return Words.usageText(language, row.limits);
 }
 
 // Mensaje de la cabecera: el error manda sobre el aviso, y este sobre los estados permanentes.
-function banner(language, error, notice, terminal, configInvalid) {
+function banner(language, error, notice, terminal, configInvalid, terminalName) {
     const visible = error !== "" || notice !== "" || !terminal || configInvalid;
     if (!visible)
         return {visible: false, isError: false, text: ""};
     if (error !== "")
-        return {visible: true, isError: true, text: Words.code(language, "error_", error)};
+        return {visible: true, isError: true, text: Words.code(language, "error_", error, {terminal: terminalName})};
     if (notice !== "")
         return {visible: true, isError: false, text: Words.t(language, notice)};
     if (!terminal)
-        return {visible: true, isError: false, text: Words.t(language, "no_terminal")};
+        return {visible: true, isError: false, text: Words.t(language, "no_terminal", {terminal: terminalName})};
     return {visible: true, isError: false, text: Words.t(language, "config_invalid")};
 }
 
@@ -91,7 +91,7 @@ function ownsTyped(role, typedAgent) {
 // Pulsar un agente en la fila de un papel. `role` es lo vigente (effectiveRole: lo guardado o, con un guardado
 // pendiente, lo último enviado), no lo guardado a secas: si no, un segundo clic antes de la confirmación partiría del
 // agente y del esfuerzo anteriores y deshacería el primero. `typed` es lo que muestra el campo. El modelo es de cada
-// proveedor: al cambiar de agente no se arrastra el anterior ni lo tecleado (Panel.qml vuelve a enlazar el campo, ver
+// proveedor: al cambiar de agente no se arrastra el anterior ni lo tecleado (el panel vuelve a enlazar el campo, ver
 // changesAgent); si se pulsa el que ya está vigente, se guarda lo que muestra el campo (también lo tecleado).
 function agentChoice(agents, role, roleId, agentId, typed) {
     return {role: roleId, agent: agentId, model: role.agent === agentId ? typed : "",
@@ -116,7 +116,7 @@ function effortChoice(role, roleId, typed, effort) {
 // esfuerzo tras pulsar otro agente). Lo leen TODOS los sitios del panel que muestran o usan el papel: la selección
 // visible, la lista de esfuerzos, el aviso del modelo, el campo de modelo mientras nadie teclea (shownModel), abrir el
 // agente, los clics de agente y esfuerzo y salir del campo (modelEdit). Lo guardado a secas solo lo lee quien construye
-// lo vigente (effective() en Panel.qml, que se lo pasa a esta función).
+// lo vigente (effective() en el panel, que se lo pasa a esta función).
 function effectiveRole(role, saving, lastChoice) {
     if (!saving || lastChoice === null || typeof lastChoice !== "object")
         return role;

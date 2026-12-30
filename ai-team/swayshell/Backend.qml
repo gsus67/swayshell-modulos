@@ -1,6 +1,6 @@
 import QtQuick
 import qs.core
-import "Reply.js" as Reply
+import "../core/ui/Reply.js" as Reply
 
 Item {
     id: backend
@@ -9,6 +9,7 @@ Item {
     property var roles: ({})
     property var usage: ({})
     property bool terminal: true
+    property string terminalName: ""
     property bool configInvalid: false
     property bool loaded: false
     property string error: ""
@@ -20,7 +21,7 @@ Item {
     readonly property bool usageLoading: Reply.usageLoading(runner.busy, current, queue)
 
     readonly property string script: decodeURIComponent(
-        String(Qt.resolvedUrl("backend/ai_team.py")).replace(/^file:[/][/]/, ""))
+        String(Qt.resolvedUrl("ai_team.py")).replace(/^file:[/][/]/, ""))
 
     function reset(): void {
         error = "";
@@ -84,6 +85,8 @@ Item {
                 usage = outcome.usage;
             if (outcome.terminal !== undefined)
                 terminal = outcome.terminal;
+            if (outcome.terminalName !== undefined)
+                terminalName = outcome.terminalName;
             if (outcome.configInvalid !== undefined)
                 configInvalid = outcome.configInvalid;
             if (outcome.loaded !== undefined)
