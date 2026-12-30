@@ -8,7 +8,9 @@ import json
 import unittest
 from typing import ClassVar
 
-from tests.node import STATUS, NodeCase, run
+from core import team
+
+from tests.node import ROOT, STATUS, NodeCase, run
 
 
 class ReplyTests(NodeCase):
@@ -18,7 +20,7 @@ class ReplyTests(NodeCase):
     def test_status_fills_the_panel_state(self):
         outcome = self.interpret('status', 0, STATUS)
         self.assertEqual(outcome, {'agents': [{'id': 'claude'}], 'roles': {'plan': {}}, 'terminal': True,
-                                   'terminalName': '', 'configInvalid': False, 'loaded': True})
+                                   'terminalName': '', 'configInvalid': False, 'loaded': True, 'warnings': []})
         self.assertFalse(self.interpret('status', 0, {**STATUS, 'terminal': 'yes', 'configInvalid': 1})['terminal'])
 
     def test_status_delivers_the_terminal_name(self):
@@ -31,8 +33,35 @@ class ReplyTests(NodeCase):
         self.assertEqual(sorted(outcome['usage']), ['claude', 'codex'])
 
     def test_set_role_and_launch_report_a_notice(self):
-        self.assertEqual(self.interpret('set-role', 0, {'ok': True, 'roles': {'plan': {}}}), {'roles': {'plan': {}}, 'notice': 'saved'})
+        self.assertEqual(self.interpret('set-role', 0, {'ok': True, 'roles': {'plan': {}}}),
+                         {'roles': {'plan': {}}, 'warnings': [], 'notice': 'saved', 'configInvalid': False})
         self.assertEqual(self.interpret('launch', 0, {'ok': True, 'launched': 'claude'}), {'notice': 'opened'})
+
+    def test_the_team_commands_deliver_roles_and_warnings(self):
+        row = {'role': 'review', 'code': 'same-model', 'other': 'code'}
+        body = {'ok': True, 'roles': {'plan': {}}, 'warnings': [row, 7]}
+        for command, notice in (('set-role', 'saved'), ('second-coder', 'saved'), ('recommend', 'recommended')):
+            with self.subTest(command=command):
+                rewritten = {} if command == 'second-coder' else {'configInvalid': False}
+                self.assertEqual(self.interpret(command, 0, body),
+                                 {'roles': {'plan': {}}, 'warnings': [row], 'notice': notice, **rewritten})
+                self.assertEqual(self.interpret(command, 0, {'ok': True}), {'error': 'unreadable'})
+
+    def test_the_readme_compares_the_family_warning_with_the_role_the_panel_names(self):
+        roles = {'plan': {'agent': 'claude', 'model': 'opus'}, 'code': {'agent': 'codex', 'model': 'x'},
+                 'review': {'agent': 'claude', 'model': 'sonnet'}}
+        [warning] = team.warnings(roles, ('claude', 'codex'))
+        label = run('Text.js', 'code', 'es', 'role_', warning['other'])
+        self.assertIn(f'misma familia que {label}', (ROOT / 'README.md').read_text(encoding='utf-8'))
+
+    def test_a_command_is_pending_while_it_runs_or_waits(self):
+        def pending(busy, current, queue):
+            return run('Reply.js', 'pending', 'recommend', busy, current, queue)
+
+        self.assertTrue(pending(True, ['recommend'], []))
+        self.assertFalse(pending(False, ['recommend'], []))
+        self.assertTrue(pending(True, ['status'], [['recommend']]))
+        self.assertFalse(pending(True, ['usage'], [['set-role']]))
 
     def test_backend_error_codes_pass_through(self):
         self.assertEqual(self.interpret('set-role', 1, {'ok': False, 'error': 'invalid-model'}), {'error': 'invalid-model'})
@@ -197,6 +226,23 @@ class ViewTests(NodeCase):
         self.assertTrue(self.view('ownsTyped', self.ROLE, ''))  # nadie tecleó: el campo sigue lo vigente
         self.assertTrue(self.view('ownsTyped', self.ROLE, 'claude'))  # tecleado para el agente vigente
         self.assertFalse(self.view('ownsTyped', self.ROLE, 'codex'))  # tecleado para otro: no vale para este
+
+    def test_each_role_shows_its_own_warnings(self):
+        rows = [{'role': 'review', 'code': 'same-model', 'other': 'code'},
+                {'role': 'review', 'code': 'same-family', 'other': 'plan'}]
+        self.assertEqual(self.view('roleWarnings', 'es', rows[:1], 'review'),
+                         'Programar usa el mismo modelo: la revisión no es independiente.')
+        self.assertEqual(len(self.view('roleWarnings', 'en', rows, 'review').split('\n')), 2)
+        self.assertEqual(self.view('roleWarnings', 'es', rows, 'plan'), '')
+
+    def test_the_second_coder_shows_only_when_it_is_on(self):
+        self.assertFalse(self.view('isActive', {}, 'code2'))
+        self.assertTrue(self.view('isActive', {'code2': {}}, 'code2'))
+        self.assertTrue(self.view('isActive', {}, 'plan'))
+
+    def test_a_role_that_is_gone_saves_nothing(self):
+        gone = self.view('roleOf', {}, 'code2')
+        self.assertIsNone(self.view('modelEdit', gone, 'code2', 'x'))
 
     def test_typing_after_sending_the_save_keeps_the_new_text(self):
         self.assertFalse(self.view('followsSaved', 'plan', 'plan', 4, 3))  # se tecleó tras enviar: lo guardado es lo anterior

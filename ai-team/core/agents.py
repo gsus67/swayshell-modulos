@@ -5,6 +5,8 @@ import re
 import unicodedata
 
 ROLES = ('plan', 'code', 'review', 'simple')
+SECOND_CODER = 'code2'  # opcional: solo existe mientras está activo
+TEAM_ROLES = ('plan', 'code', SECOND_CODER, 'review', 'simple')
 # id -> (binario, nombre visible, esfuerzos admitidos)
 AGENTS = {
     'claude': ('claude', 'Claude', ('low', 'medium', 'high', 'xhigh', 'max')),

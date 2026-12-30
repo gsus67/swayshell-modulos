@@ -161,12 +161,37 @@ Item {
                 font.bold: true
             }
 
+            Flow {
+                width: parent.width
+                spacing: Theme.spacing / 2
+                visible: backend.loaded
+                Pill {
+                    label: panel.tr("recommend")
+                    enabled: !backend.recommending
+                    onClicked: backend.recommend()
+                }
+                Pill {
+                    label: panel.tr("role_code2")
+                    selected: View.isActive(backend.roles, "code2")
+                    enabled: !backend.switchingSecond
+                    onClicked: backend.setSecondCoder(!selected)
+                }
+            }
+
             Repeater {
                 model: backend.loaded ? panel.roleIds : []
 
                 Column {
                     id: roleRow
                     required property string modelData
+                    readonly property bool active: View.isActive(backend.roles, roleRow.modelData)
+                    readonly property bool locked: backend.recommending
+                        || (roleRow.modelData === "code2" && backend.switchingSecond)
+                    visible: roleRow.active
+                    enabled: !roleRow.locked
+                    onActiveChanged: {
+                        roleRow.follow();
+                    }
                     readonly property var role: View.roleOf(backend.roles, modelData)
                     property int edits: 0
                     property int sentEdits: 0
@@ -184,6 +209,8 @@ Item {
                     }
 
                     function save(choice): void {
+                        if (roleRow.locked)
+                            return;
                         roleRow.sentEdits = roleRow.edits;
                         roleRow.lastChoice = choice;
                         backend.setRole(choice.role, choice.agent, choice.model, choice.effort);
@@ -210,6 +237,11 @@ Item {
                                 && View.canOpen(backend.agents, roleRow.effective().agent, backend.terminal)
                             onClicked: backend.openAgent(roleRow.effective().agent, roleRow.modelData)
                         }
+                    }
+                    Caption {
+                        width: parent.width
+                        visible: text !== ""
+                        text: View.roleWarnings(panel.language, backend.warnings, roleRow.modelData)
                     }
                     Flow {
                         width: parent.width
@@ -293,6 +325,10 @@ Item {
                             function onRoleSaved(role: string): void {
                                 if (View.followsSaved(role, roleRow.modelData, roleRow.edits, roleRow.sentEdits))
                                     roleRow.follow();
+                            }
+
+                            function onRolesReplaced(): void {
+                                roleRow.follow();
                             }
 
                             function onCommandEnded(): void {

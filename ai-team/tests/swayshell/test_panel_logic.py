@@ -19,10 +19,12 @@ MODULE = ROOT / 'swayshell'
 
 # Backend.qml: se ejecutan sus funciones reales (sin Qt) con propiedades, ejecutor y señal simulados.
 PRELUDE = LOADER + """
-load('Reply', 'var Reply = {interpret, usageLoading};');
+load('Reply', 'var Reply = {interpret, usageLoading, pending};');
 load('state', `
     var agents = [], roles = {}, usage = {}, terminal = true, terminalName = "", configInvalid = false, loaded = false,
-        error = "", notice = "", queue = [], current = [], script = "/x/ai_team.py", saved = [], hooks = [], endHooks = [];
+        error = "", notice = "", queue = [], current = [], script = "/x/ai_team.py", saved = [], hooks = [], endHooks = [],
+        warnings = [], replacedHooks = [];
+    function rolesReplaced() { replacedHooks.forEach(hook => hook()); }
     var runner = {busy: false, accept: true, calls: [], run(args) {
         this.calls.push(args);
         if (this.accept) this.busy = true;
@@ -36,22 +38,24 @@ const value = code => JSON.parse(vm.runInContext('JSON.stringify(' + code + ')',
 const run = code => vm.runInContext(code, context);
 """
 # El campo de modelo del panel NO se ejecuta con Qt (aquí no hay QML): se ejecutan con node los cuerpos REALES de
-# AgentsPanel.qml (onTextEdited, onEditingFinished, los onClicked de agente y esfuerzo, onRoleSaved, onCommandEnded, las
-# funciones save, follow, effective y shownModel de la fila y el enlace inicial de `text`), extraídos de su texto, con
-# `backend.saving` y `setRole` del Backend.qml real, sobre un modelo mínimo de los enlaces de Qt:
+# AgentsPanel.qml (onTextEdited, onEditingFinished, los onClicked de agente y esfuerzo, onRoleSaved, onCommandEnded,
+# onRolesReplaced, onActiveChanged, las funciones save, follow, effective y shownModel de la fila y el enlace inicial de `text`),
+# extraídos de su texto, con `backend.saving` y `setRole` del Backend.qml real, sobre un modelo mínimo de los enlaces de Qt:
 #   - `text` empieza enlazado y se reevalúa cuando cambia aquello de lo que depende: `roles` se reasigna o el ejecutor
 #     y la cola cambian (cada reply: `backend.saving` depende de ellos), o el papel envía un guardado (save), que
 #     cambia lo vigente;
 #   - TECLEAR no rompe el enlace (typeRaw): solo lo rompe una asignación desde JS (`text = valor`);
 #   - Qt.binding(fn) vuelve a enlazar.
 # Además se ejecutan, extraídas del mismo texto, las EXPRESIONES con que AgentsPanel.qml decide lo que se ve de cada fila
-# (EXPRS): agente y esfuerzo seleccionados, agente activable, lista de esfuerzos, aviso del modelo y botón de abrir.
+# (EXPRS): agente y esfuerzo seleccionados, agente activable, lista de esfuerzos, aviso del modelo, botón de abrir, fila
+# activa, bloqueada y habilitada, botón de Programar 2 y las órdenes pendientes de Backend.qml.
 # Es un modelo de esas reglas, no el motor de Qt: la entrega real de señales y de enlaces no se prueba.
 PANEL = """
 const Qt = {binding: fn => ({binding: fn})};
 const View = {roleOf, shownModel, agentChoice, changesAgent, effortChoice, modelEdit, effectiveRole, unchangedAction, followsSaved,
-              ownsTyped, effortsOf, needsModelNote, canOpen};
-const backend = {get roles() { return roles; }, get agents() { return agents; }, get terminal() { return terminal; }, setRole, saving};
+              ownsTyped, effortsOf, needsModelNote, canOpen, isActive};
+const backend = {get roles() { return roles; }, get agents() { return agents; }, get terminal() { return terminal; }, setRole, saving,
+    get recommending() { return evaluate('recommending'); }, get switchingSecond() { return evaluate('switchingSecond'); }};
 const BODIES = __BODIES__;
 const EXPRS = __EXPRS__;
 const compile = (name, ...params) => new Function(...params, BODIES[name]);
@@ -61,16 +65,19 @@ const textEdited = compile('textEdited', 'roleRow', 'modelField', 'backend', 'Vi
 const editingFinished = compile('editingFinished', 'roleRow', 'modelField', 'backend', 'View', 'Qt');
 const roleSavedHandler = compile('roleSaved', 'role', 'roleRow', 'modelField', 'backend', 'View', 'Qt');
 const commandEndedHandler = compile('commandEnded', 'roleRow', 'View');
+const rolesReplacedHandler = compile('rolesReplaced', 'roleRow', 'modelField', 'backend', 'View', 'Qt');
 const saveBody = compile('save', 'choice', 'roleRow', 'backend');
 const followBody = compile('follow', 'roleRow', 'modelField', 'Qt');
 const effectiveBody = compile('effective', 'roleRow', 'backend', 'View');
 const shownModelBody = compile('shownModel', 'roleRow', 'View');
 const agentClicked = compile('pickAgent', 'modelData', 'roleRow', 'modelField', 'backend', 'View');
 const effortClicked = compile('pickEffort', 'modelData', 'roleRow', 'modelField', 'backend', 'View');
+const activeChanged = compile('activeChanged', 'roleRow');
 const initialBinding = new Function('roleRow', 'backend', 'View', 'return () => ' + EXPRS.text);
 const rows = {};
 for (const id of ROLE_IDS) {
-    const roleRow = {modelData: id, edits: 0, sentEdits: 0, lastChoice: null, typedAgent: '', get role() { return roleOf(roles, id); }};
+    const roleRow = {modelData: id, edits: 0, sentEdits: 0, lastChoice: null, typedAgent: '', get role() { return roleOf(roles, id); },
+        get active() { return evaluate('active', this); }, get locked() { return evaluate('locked', this); }};
     // Enviar un guardado cambia lo vigente (y con ello todo lo enlazado a ello): Qt reevalúa los enlaces al momento.
     roleRow.save = choice => { saveBody(choice, roleRow, backend); refreshBound(); };
     roleRow.effective = () => effectiveBody(roleRow, backend, View);
@@ -85,13 +92,27 @@ for (const id of ROLE_IDS) {
     };
     roleRow.follow = () => followBody(roleRow, modelField, Qt);
     modelField.text = Qt.binding(initialBinding(roleRow, backend, View));
-    rows[id] = {roleRow, field, modelField};
+    rows[id] = {roleRow, field, modelField, wasActive: roleRow.active};
 }
-function refreshBound() { for (const id of ROLE_IDS) if (rows[id].field.bound) rows[id].field.value = rows[id].field.bound(); }
+function refreshBound() {
+    for (const id of ROLE_IDS) {
+        const row = rows[id];
+        if (row.roleRow.active !== row.wasActive) {  // onActiveChanged
+            row.wasActive = row.roleRow.active;
+            activeChanged(row.roleRow);
+        }
+        if (row.field.bound) row.field.value = row.field.bound();
+    }
+}
 // Connections { target: backend }: roles ya está reasignado (y sus enlaces reevaluados) cuando llega la señal.
 hooks.push(role => {
     refreshBound();
     for (const id of ROLE_IDS) roleSavedHandler(role, rows[id].roleRow, rows[id].modelField, backend, View, Qt);
+});
+// Connections { onRolesReplaced }: una recomendación acaba de sustituir los papeles.
+replacedHooks.push(() => {
+    refreshBound();
+    for (const id of ROLE_IDS) rolesReplacedHandler(rows[id].roleRow, rows[id].modelField, backend, View, Qt);
 });
 // Connections { onCommandEnded }: también con el estado ya actualizado (un rechazo o un status acaban de cambiar lo vigente).
 endHooks.push(() => {
@@ -118,6 +139,8 @@ function effortList(id) { return evaluate('effortList', rows[id].roleRow); }
 function effortSelected(id, effort) { return evaluate('effortSelected', rows[id].roleRow, effort); }
 function noteShown(id) { return evaluate('note', rows[id].roleRow); }
 function openEnabled(id) { return evaluate('openEnabled', rows[id].roleRow); }
+function rowEnabled(id) { return evaluate('rowEnabled', rows[id].roleRow); }
+function secondEnabled() { return evaluate('secondEnabled'); }
 function reply(body, code) {
     runner.busy = false;
     finish(code === undefined ? 0 : code, JSON.stringify(body));
@@ -172,6 +195,7 @@ def qml_expression(text, name, word):
 def panel_wiring():
     """PANEL con los cuerpos y las expresiones leídos de AgentsPanel.qml (si el QML cambia, la prueba lo ejecuta)."""
     panel = (MODULE / 'AgentsPanel.qml').read_text(encoding='utf-8')
+    backend = (MODULE / 'Backend.qml').read_text(encoding='utf-8')
     bodies = {
         'textEdited': qml_block(panel, r'onTextEdited: '),
         'editingFinished': qml_block(panel, r'onEditingFinished: '),
@@ -181,8 +205,10 @@ def panel_wiring():
         'shownModel': qml_block(panel, r'function shownModel\([^)]*\)[^{]*'),
         'follow': qml_block(panel, r'function follow\([^)]*\)[^{]*'),
         'commandEnded': qml_block(panel, r'function onCommandEnded\([^)]*\)[^{]*'),
+        'rolesReplaced': qml_block(panel, r'function onRolesReplaced\([^)]*\)[^{]*'),
         'pickAgent': clicked_block(panel, 'View.agentChoice'),
         'pickEffort': clicked_block(panel, 'View.effortChoice'),
+        'activeChanged': qml_block(panel, r'onActiveChanged: '),
     }
     exprs = {
         'text': qml_expression(panel, 'text', 'shownModel'),  # enlace inicial del campo de modelo
@@ -192,6 +218,12 @@ def panel_wiring():
         'effortList': qml_expression(panel, 'model', 'View.effortsOf'),
         'note': qml_expression(panel, 'visible', 'View.needsModelNote'),
         'openEnabled': qml_expression(panel, 'enabled', 'roleRow.effective().agent'),
+        'active': qml_expression(panel, 'readonly property bool active', 'View.isActive'),
+        'locked': qml_expression(panel, 'readonly property bool locked', 'backend.'),
+        'rowEnabled': qml_expression(panel, 'enabled', 'roleRow.locked'),
+        'secondEnabled': qml_expression(panel, 'enabled', 'backend.switchingSecond'),
+        'recommending': qml_expression(backend, 'readonly property bool recommending', 'Reply.'),
+        'switchingSecond': qml_expression(backend, 'readonly property bool switchingSecond', 'Reply.'),
     }
     return PANEL.replace('__BODIES__', json.dumps(bodies)).replace('__EXPRS__', json.dumps(exprs))
 
@@ -227,7 +259,8 @@ class BackendQmlTests(NodeCase):
 
     def test_the_functions_are_extracted_whole(self):
         code = backend_functions()
-        for name in ('reset', 'refresh', 'fail', 'saving', 'setRole', 'openAgent', 'send', 'next', 'finish'):
+        for name in ('reset', 'refresh', 'fail', 'saving', 'setRole', 'recommend', 'setSecondCoder', 'openAgent', 'send',
+                     'next', 'finish'):
             self.assertIn(f'function {name}(', code)
         self.assertNotRegex(code, r'\(\s*\w+\s*:\s*(?:string|int|var)')  # tipos QML fuera
 
@@ -301,6 +334,12 @@ class BackendQmlTests(NodeCase):
         self.assertEqual(scenario(steps, '[saved, queue.length, current[1]]'), [[], 1, 'plan'])  # el de otro papel no cuenta
         steps += f'runner.busy = false; finish(0, {json.dumps(reply)});'
         self.assertEqual(scenario(steps, '[saved, queue.length, current[1]]'), [['plan'], 0, 'code'])
+
+    def test_a_successful_recommendation_or_save_clears_the_invalid_config_mark(self):
+        ok = 'runner.busy = false; finish(0, JSON.stringify({ok: true, roles: {plan: {}}}));'
+        for order in ('recommend();', 'setRole("plan", "pi", "x", "low");'):
+            with self.subTest(order=order):
+                self.assertFalse(scenario(f'configInvalid = true; {order} {ok}', 'configInvalid'))
 
     def test_reading_the_state_announces_no_saved_role(self):
         # Actualizar lanza status: antes reiniciaba todos los campos y borraba lo tecleado.
@@ -770,6 +809,61 @@ class ModelFieldTests(NodeCase):
         steps = 'type("plan", "opus-2"); endEditing("plan");'
         self.assertEqual(self.check(steps, '[isBound("plan"), shown("plan"), runner.calls.at(-1).slice(3)]'),
                          [False, 'opus-2', ['set-role', 'plan', 'claude', 'opus-2', 'high']])
+
+    SET_ROLES = 'runner.calls.filter(call => call[3] === "set-role").length'
+
+    def test_the_team_commands_are_sent_and_their_warnings_kept(self):
+        steps = 'setSecondCoder(true);'
+        self.assertEqual(self.check(steps, 'runner.calls.at(-1).slice(3)'), ['second-coder', 'on'])
+        steps += ('reply({ok: true, roles: ROLES, warnings: [{role: "review", code: "same-family", other: "plan"}]});'
+                  'recommend();')
+        self.assertEqual(self.check(steps, '[runner.calls.at(-1).slice(3), warnings.length, '
+                                           'Reply.pending("recommend", runner.busy, current, queue)]'),
+                         [['recommend'], 1, True])
+        steps += 'reply({ok: true, roles: ROLES, warnings: []});'
+        state = '[warnings, notice, Reply.pending("recommend", runner.busy, current, queue)]'
+        self.assertEqual(self.check(steps, state), [[], 'recommended', False])
+
+    def test_a_recommendation_replaces_what_was_typed(self):
+        steps = ('type("plan", "viejo"); recommend();'
+                 'reply({ok: true, roles: {...ROLES, plan: role("claude", "sonnet", "high")}, warnings: []});'
+                 'endEditing("plan");')
+        self.assertEqual(self.check(steps, f'[shown("plan"), isBound("plan"), {self.SET_ROLES}]'), ['sonnet', True, 0])
+
+    def test_a_rejected_recommendation_keeps_what_was_typed(self):
+        steps = 'type("plan", "opus-2"); recommend(); reply({ok: false, error: "write-failed"}, 1);'
+        self.assertEqual(self.check(steps, '[shown("plan"), isBound("plan")]'), ['opus-2', False])
+
+    def test_turning_the_second_coder_off_drops_its_text_and_saves_nothing(self):
+        steps = ('refresh(); reply(stateOf({...ROLES, code2: role("claude", "", "high")})); reply({ok: true, usage: []});'
+                 'type("code2", "x"); setSecondCoder(false); reply({ok: true, roles: ROLES, warnings: []});'
+                 'endEditing("code2");')
+        self.assertEqual(self.check(steps, f'[{self.SET_ROLES}, shown("code2"), error]'), [0, '', ''])
+
+    def test_no_row_saves_or_takes_clicks_while_the_recommendation_is_pending(self):
+        state = f'[rowEnabled("plan"), queue.filter(args => args[0] === "set-role"), {self.SET_ROLES}, shown("plan")]'
+        for name, before in (('in flight', ''), ('queued', 'refresh(); ')):
+            with self.subTest(name):
+                steps = f'type("plan", "opus-2"); {before}recommend(); endEditing("plan"); pickEffort("plan", "low");'
+                self.assertEqual(self.check(steps, state), [False, [], 0, 'opus-2'])
+        steps = 'recommend(); reply({ok: true, roles: ROLES, warnings: []});'
+        self.assertTrue(self.check(steps, 'rowEnabled("plan")'))
+
+    def test_the_second_coder_is_not_saved_while_its_switch_is_pending(self):
+        steps = ('refresh(); reply(stateOf({...ROLES, code2: role("claude", "", "high")})); reply({ok: true, usage: []});'
+                 'type("code2", "x"); setSecondCoder(false); endEditing("code2"); pickEffort("code2", "low");')
+        state = f'[queue, {self.SET_ROLES}, rowEnabled("code2"), rowEnabled("plan"), secondEnabled()]'
+        self.assertEqual(self.check(steps, state), [[], 0, False, True, False])
+        steps += 'reply({ok: true, roles: ROLES, warnings: []});'
+        self.assertTrue(self.check(steps, 'secondEnabled()'))
+
+    def test_what_was_typed_for_the_second_coder_does_not_come_back_after_hiding_the_row(self):
+        # También lo que llegue al campo con la fila ya oculta (aún no hay agente para el que anotarlo).
+        steps = ('const two = {...ROLES, code2: role("claude", "opus", "high")};'
+                 'refresh(); reply(stateOf(two)); reply({ok: true, usage: []});'
+                 'type("code2", "x"); setSecondCoder(false); reply({ok: true, roles: ROLES, warnings: []});'
+                 'type("code2", "y"); setSecondCoder(true); reply({ok: true, roles: two, warnings: []});')
+        self.assertEqual(self.check(steps, '[shown("code2"), isBound("code2")]'), ['opus', True])
 
 
 if __name__ == '__main__':
