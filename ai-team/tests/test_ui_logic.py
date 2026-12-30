@@ -247,8 +247,53 @@ class ViewTests(NodeCase):
     def test_typing_after_sending_the_save_keeps_the_new_text(self):
         self.assertFalse(self.view('followsSaved', 'plan', 'plan', 4, 3))  # se tecleó tras enviar: lo guardado es lo anterior
 
+    def test_only_one_role_is_unfolded_at_a_time(self):
+        self.assertEqual(self.view('toggledRole', '', 'plan'), 'plan')
+        self.assertEqual(self.view('toggledRole', 'plan', 'code'), 'code')
+        self.assertEqual(self.view('toggledRole', 'plan', 'plan'), '')
+
+    def test_the_folded_line_sums_up_agent_model_and_effort(self):
+        named = [{'id': 'claude', 'name': 'Claude Code'}]
+        self.assertEqual(self.view('roleSummary', 'es', named, self.ROLE), 'Claude Code · opus · high')
+        empty = {**self.ROLE, 'model': ''}
+        self.assertEqual(self.view('roleSummary', 'es', named, empty), 'Claude Code · por defecto · high')
+        self.assertEqual(self.view('roleSummary', 'en', [], empty), 'claude · default · high')  # sin la lista, el id
+        self.assertEqual(self.view('roleSummary', 'es', named, {'agent': '', 'model': '', 'effort': ''}), '')
+
+    def test_the_line_is_marked_by_a_warning_or_a_missing_model(self):
+        warnings = [{'role': 'review', 'code': 'same-model', 'other': 'code'}]
+        self.assertTrue(self.view('roleMarked', self.AGENTS, warnings, self.ROLE, 'review'))
+        self.assertFalse(self.view('roleMarked', self.AGENTS, warnings, self.ROLE, 'plan'))
+        needs = [{'id': 'agy', 'effortInModel': True}]
+        self.assertTrue(self.view('roleMarked', needs, [], {'agent': 'agy', 'model': '', 'effort': 'low'}, 'plan'))
+        self.assertFalse(self.view('roleMarked', needs, [], {'agent': 'agy', 'model': 'x', 'effort': 'low'}, 'plan'))
+
+    def test_the_line_and_the_field_name_their_role(self):
+        self.assertEqual(self.view('roleAccessibleName', 'es', 'plan', 'a · b · c', False), 'Planificar, a · b · c')
+        self.assertEqual(self.view('roleAccessibleName', 'en', 'review', 'x', True), 'Review, x, has warnings')
+        self.assertEqual(self.view('modelLabel', 'es', 'code2'), 'Modelo para Segundo programador')
+        self.assertEqual(self.view('modelLabel', 'en', 'simple'), 'Model for Simple tasks')
+
+    def test_the_second_coder_switch_shows_it_is_on_without_colour(self):
+        self.assertEqual(self.view('secondCoderLabel', 'es', False), 'Segundo programador')
+        self.assertEqual(self.view('secondCoderLabel', 'es', True), '✓ Segundo programador')
+        self.assertEqual(self.view('secondCoderLabel', 'en', True), '✓ Second coder')
+
+    def test_the_view_scrolls_just_enough_to_show_what_is_focused(self):
+        reveal = lambda y, top, height, content=500: self.view('revealedY', y, 100, content, top, height)
+        self.assertEqual(reveal(0, 20, 30), 0)  # ya se ve: no se mueve
+        self.assertEqual(reveal(0, 200, 30), 130)  # por debajo: sube lo justo
+        self.assertEqual(reveal(300, 200, 30), 200)  # por encima: hasta su borde superior
+        self.assertEqual(reveal(0, 200, 150), 200)  # más alto que la vista: manda su comienzo
+        self.assertEqual(reveal(0, 490, 30), 400)  # nunca más allá del final
+        self.assertEqual(reveal(0, 0, 30, content=50), 0)  # todo cabe
+
 
 class TextLogicTests(NodeCase):
+    def test_the_model_placeholder_ends_with_an_ellipsis(self):
+        for language in ('es', 'en'):
+            self.assertTrue(run('Text.js', 't', language, 'model', None).endswith('…'), language)
+
     def test_placeholders_and_missing_keys(self):
         self.assertEqual(run('Text.js', 't', 'en', 'used', {'label': '5 h', 'used': 41}), '5 h: 41 % used')
         self.assertEqual(run('Text.js', 't', 'xx', 'saved', None), 'Guardado.')  # idioma desconocido: español

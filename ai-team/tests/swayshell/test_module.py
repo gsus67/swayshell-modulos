@@ -165,9 +165,25 @@ class LoadTests(unittest.TestCase):
         self.assertIn('import "../core/ui/View.js" as View', panel)
         for name in ('agentChoice', 'effortChoice', 'modelEdit', 'banner', 'usageLine', 'canOpen', 'needsModelNote',
                      'effortsOf', 'roleOf', 'shownModel', 'effectiveRole', 'changesAgent', 'unchangedAction',
-                     'ownsTyped', 'isActive', 'roleWarnings'):
+                     'ownsTyped', 'isActive', 'roleWarnings', 'toggledRole', 'roleSummary', 'roleMarked',
+                     'roleAccessibleName', 'modelLabel', 'secondCoderLabel', 'revealedY'):
             self.assertIn(f'View.{name}(', panel)
         self.assertNotRegex(panel, r'\.find\(|\.includes\(|\? modelField|\?\? ')  # ni búsquedas ni elecciones del modelo en el QML
+
+    def test_the_panel_works_with_the_keyboard_and_names_its_controls(self):
+        panel = source('swayshell/AgentsPanel.qml')
+        for key in ('onReturnPressed', 'onEnterPressed', 'onSpacePressed'):
+            self.assertEqual(len(re.findall(rf'Keys\.{key}:', panel)), 2, key)  # Pill y la línea de papel
+        self.assertEqual(len(re.findall(r'activeFocusOnTab:', panel)), 3)  # y el campo de modelo
+        self.assertEqual(len(re.findall(r'Accessible\.name:', panel)), 3)
+        self.assertEqual(len(re.findall(r'Accessible\.role:', panel)), 2)
+        self.assertIn('Window.activeFocusItem', panel)  # al enfocar con Tab, la vista se desplaza
+        self.assertNotIn('Keys.onEscapePressed', panel)  # Escape es del panel del shell
+
+    def test_the_panel_has_a_scroll_bar_and_only_theme_colours_without_animations(self):
+        panel = source('swayshell/AgentsPanel.qml')
+        self.assertIn('Controls.ScrollBar.vertical: Controls.ScrollBar {', panel)
+        self.assertNotRegex(panel, r'"#|Qt\.rgba|"transparent"|Behavior on|Animation|Transition')
 
     def test_usage_rows_show_their_group(self):
         self.assertIn('Words.usageText(', source('core/ui/View.js'))
@@ -192,9 +208,9 @@ PLACEHOLDER_LINE = re.compile(r'placeholderText: Words\.t\(panel\.language, "[a-
 # Tipos QML que el módulo usa hoy (los propios incluidos: Pill y Caption son `component` de AgentsPanel.qml). Un tipo
 # nuevo falla hasta que alguien lo revise y lo añada aquí. Se comparan por su nombre tal cual se escribe
 # (Controls.TextField).
-ALLOWED_TYPES = frozenset({'Backend', 'BarModule', 'Caption', 'Column', 'Connections', 'Controls.TextField', 'Flickable',
-                           'Flow', 'Item', 'LocalRunner', 'MouseArea', 'Pill', 'Rectangle', 'Repeater', 'Row',
-                           'Sway.AgentsPanel', 'Text'})
+ALLOWED_TYPES = frozenset({'Backend', 'BarModule', 'Caption', 'Column', 'Connections', 'Controls.ScrollBar',
+                           'Controls.TextField', 'Flickable', 'Flow', 'Item', 'LocalRunner', 'MouseArea', 'Pill',
+                           'Rectangle', 'Repeater', 'Row', 'Sway.AgentsPanel', 'Text'})
 # Un tipo usado: Nombre o Calificado.Nombre (también `Behavior on x {`) seguido de su llave.
 TYPE_OPENING = re.compile(r'(?<![\w.$])((?:[A-Za-z_]\w*\.)*[A-Z]\w*)(?:\s+on\s+[A-Za-z_][\w.]*)?\s*\{')
 COMPONENT_DECLARATION = re.compile(r'(?<![\w.$])component\s+([A-Za-z_]\w*)\s*:')
