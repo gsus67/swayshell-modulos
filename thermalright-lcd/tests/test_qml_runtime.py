@@ -60,11 +60,14 @@ class PanelLifecycleRuntimeTest(unittest.TestCase):
 
     def test_shell_stubs_define_everything_the_module_uses(self):
         icons = (QML_DIR / "stubs" / "qs" / "core" / "Icons.qml").read_text(encoding="utf-8")
-        defined = set(re.findall(r"function\s+(\w+)", icons))
+        defined = set(re.findall(r"(?:property\s+\w+|function)\s+(\w+)", icons))
         used = set()
         for path in ROOT.glob("*.qml"):
             used.update(re.findall(r"\bIcons\.(\w+)", path.read_text(encoding="utf-8")))
         self.assertEqual(sorted(used - defined), [])
+        # El widget elige entre el glifo Nerd y el respaldo Unicode del shell.
+        self.assertIn("useNerd", used)
+        self.assertIn("glyph", used)
         qmldir = (QML_DIR / "stubs" / "qs" / "core" / "qmldir").read_text(encoding="utf-8")
         for name in ("Theme", "I18n", "Icons", "BarModule"):
             self.assertRegex(qmldir, rf"\b{name} 1\.0 {name}\.qml")

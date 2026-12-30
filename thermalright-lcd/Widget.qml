@@ -5,6 +5,7 @@ import qs.core
 BarModule {
     id: widget
     // Ventilador (nf-md-fan, U+F0210): glifo literal porque "system" repite el de Pantalla.
-    icon: "\udb80\ude10"
+    // Sin Nerd Font se usa el respaldo Unicode del shell.
+    icon: Icons.useNerd ? "\udb80\ude10" : Icons.glyph("system")
     tooltip: I18n.selectedLanguage === "en" ? "Thermalright screen" : "Pantalla Thermalright"
 }
