@@ -53,16 +53,20 @@ const run = code => vm.runInContext(code, context);
 PANEL = """
 const Qt = {binding: fn => ({binding: fn})};
 const View = {roleOf, shownModel, agentChoice, changesAgent, effortChoice, modelEdit, effectiveRole, unchangedAction, followsSaved,
-              ownsTyped, effortsOf, needsModelNote, canOpen, isActive};
+              ownsTyped, effortsOf, needsModelNote, canOpen, isActive, toggledRole};
+const panel = {openRole: ''};
 const backend = {get roles() { return roles; }, get agents() { return agents; }, get terminal() { return terminal; }, setRole, saving,
     get recommending() { return evaluate('recommending'); }, get switchingSecond() { return evaluate('switchingSecond'); }};
 const BODIES = __BODIES__;
 const EXPRS = __EXPRS__;
 const compile = (name, ...params) => new Function(...params, BODIES[name]);
 const evaluate = (name, roleRow, modelData, selected) =>
-    new Function('roleRow', 'backend', 'View', 'modelData', 'selected', 'return (' + EXPRS[name] + ');')(roleRow, backend, View, modelData, selected);
+    new Function('roleRow', 'backend', 'View', 'modelData', 'selected', 'panel',
+                 'return (' + EXPRS[name] + ');')(roleRow, backend, View, modelData, selected, panel);
 const textEdited = compile('textEdited', 'roleRow', 'modelField', 'backend', 'View', 'Qt');
-const editingFinished = compile('editingFinished', 'roleRow', 'modelField', 'backend', 'View', 'Qt');
+const editingFinished = compile('commit', 'roleRow', 'modelField', 'backend', 'View', 'Qt');
+const expandedChanged = compile('expandedChanged', 'roleRow');
+const toggleBody = compile('toggle', 'roleRow', 'panel', 'View');
 const roleSavedHandler = compile('roleSaved', 'role', 'roleRow', 'modelField', 'backend', 'View', 'Qt');
 const commandEndedHandler = compile('commandEnded', 'roleRow', 'View');
 const rolesReplacedHandler = compile('rolesReplaced', 'roleRow', 'modelField', 'backend', 'View', 'Qt');
@@ -77,7 +81,8 @@ const initialBinding = new Function('roleRow', 'backend', 'View', 'return () => 
 const rows = {};
 for (const id of ROLE_IDS) {
     const roleRow = {modelData: id, edits: 0, sentEdits: 0, lastChoice: null, typedAgent: '', get role() { return roleOf(roles, id); },
-        get active() { return evaluate('active', this); }, get locked() { return evaluate('locked', this); }};
+        get active() { return evaluate('active', this); }, get locked() { return evaluate('locked', this); },
+        get expanded() { return evaluate('expanded', this); }};
     // Enviar un guardado cambia lo vigente (y con ello todo lo enlazado a ello): Qt reevalúa los enlaces al momento.
     roleRow.save = choice => { saveBody(choice, roleRow, backend); refreshBound(); };
     roleRow.effective = () => effectiveBody(roleRow, backend, View);
@@ -92,7 +97,8 @@ for (const id of ROLE_IDS) {
     };
     roleRow.follow = () => followBody(roleRow, modelField, Qt);
     modelField.text = Qt.binding(initialBinding(roleRow, backend, View));
-    rows[id] = {roleRow, field, modelField, wasActive: roleRow.active};
+    roleRow.commit = () => editingFinished(roleRow, modelField, backend, View, Qt);
+    rows[id] = {roleRow, field, modelField, wasActive: roleRow.active, wasExpanded: false};
 }
 function refreshBound() {
     for (const id of ROLE_IDS) {
@@ -124,10 +130,20 @@ function isBound(id) { return rows[id].field.bound !== null; }
 // El usuario teclea: el texto cambia, el enlace NO se rompe por ello; después Qt emite textEdited.
 function typeRaw(id, text) { rows[id].field.value = text; }
 function type(id, text) { typeRaw(id, text); textEdited(rows[id].roleRow, rows[id].modelField, backend, View, Qt); }
-function endEditing(id) {
-    const row = rows[id];
-    editingFinished(row.roleRow, row.modelField, backend, View, Qt);
+function endEditing(id) { rows[id].roleRow.commit(); }
+// Pulsar la línea de un papel (deshabilitada con la fila, como en Qt) y avisar a las filas que cambian (onExpandedChanged).
+function toggle(id) {
+    if (!rowEnabled(id)) return;
+    toggleBody(rows[id].roleRow, panel, View);
+    for (const other of ROLE_IDS) {
+        const row = rows[other];
+        if (row.roleRow.expanded !== row.wasExpanded) {
+            row.wasExpanded = row.roleRow.expanded;
+            expandedChanged(row.roleRow);
+        }
+    }
 }
+function unfolded() { return ROLE_IDS.filter(id => rows[id].roleRow.expanded); }
 function effective(id) { return rows[id].roleRow.effective(); }
 function pickEffort(id, effort) { effortClicked(effort, rows[id].roleRow, rows[id].modelField, backend, View); }
 function pickAgent(id, agent) { agentClicked(agents.find(row => row.id === agent), rows[id].roleRow, rows[id].modelField, backend, View); }
@@ -198,7 +214,9 @@ def panel_wiring():
     backend = (MODULE / 'Backend.qml').read_text(encoding='utf-8')
     bodies = {
         'textEdited': qml_block(panel, r'onTextEdited: '),
-        'editingFinished': qml_block(panel, r'onEditingFinished: '),
+        'commit': qml_block(panel, r'function commit\([^)]*\)[^{]*'),
+        'expandedChanged': qml_block(panel, r'onExpandedChanged: '),
+        'toggle': qml_block(panel, r'function toggle\([^)]*\)[^{]*'),
         'roleSaved': qml_block(panel, r'function onRoleSaved\([^)]*\)[^{]*'),
         'save': qml_block(panel, r'function save\([^)]*\)[^{]*'),
         'effective': qml_block(panel, r'function effective\([^)]*\)[^{]*'),
@@ -222,6 +240,7 @@ def panel_wiring():
         'locked': qml_expression(panel, 'readonly property bool locked', 'backend.'),
         'rowEnabled': qml_expression(panel, 'enabled', 'roleRow.locked'),
         'secondEnabled': qml_expression(panel, 'enabled', 'backend.switchingSecond'),
+        'expanded': qml_expression(panel, 'readonly property bool expanded', 'panel.openRole'),
         'recommending': qml_expression(backend, 'readonly property bool recommending', 'Reply.'),
         'switchingSecond': qml_expression(backend, 'readonly property bool switchingSecond', 'Reply.'),
     }
@@ -864,6 +883,43 @@ class ModelFieldTests(NodeCase):
                  'type("code2", "x"); setSecondCoder(false); reply({ok: true, roles: ROLES, warnings: []});'
                  'type("code2", "y"); setSecondCoder(true); reply({ok: true, roles: two, warnings: []});')
         self.assertEqual(self.check(steps, '[shown("code2"), isBound("code2")]'), ['opus', True])
+
+    def test_every_role_starts_folded_and_only_one_unfolds(self):
+        self.assertEqual(self.check('', 'unfolded()'), [])
+        self.assertEqual(self.check('toggle("plan");', 'unfolded()'), ['plan'])
+        self.assertEqual(self.check('toggle("plan"); toggle("code");', 'unfolded()'), ['code'])
+        self.assertEqual(self.check('toggle("plan"); toggle("plan");', 'unfolded()'), [])
+
+    def test_folding_saves_what_was_typed_like_leaving_the_field(self):
+        for name, fold in (('same line', 'toggle("plan");'), ('another line', 'toggle("code");')):
+            with self.subTest(name):
+                steps = f'toggle("plan"); type("plan", "opus-2"); {fold}'
+                state = f'[{self.SET_ROLES}, runner.calls.at(-1).slice(3), shown("plan"), isBound("plan")]'
+                self.assertEqual(self.check(steps, state), [1, ['set-role', 'plan', 'claude', 'opus-2', 'high'], 'opus-2', True])
+
+    def test_folding_without_changes_saves_nothing(self):
+        steps = 'toggle("plan"); toggle("plan");'
+        self.assertEqual(self.check(steps, f'[{self.SET_ROLES}, shown("plan"), isBound("plan")]'), [0, 'opus', True])
+
+    def test_the_focus_lost_on_hiding_does_not_save_twice(self):
+        for name, fold in (('before', 'endEditing("plan"); toggle("plan");'), ('after', 'toggle("plan"); endEditing("plan");')):
+            with self.subTest(name):
+                steps = f'toggle("plan"); type("plan", "opus-2"); {fold}'
+                self.assertEqual(self.check(steps, f'[{self.SET_ROLES}, queue]'), [1, []])
+
+    def test_a_folded_field_keeps_no_rejected_text(self):
+        steps = ('toggle("plan"); type("plan", "mala modelo"); toggle("plan");'
+                 'reply({ok: false, error: "invalid-model"}, 1);')
+        self.assertEqual(self.check(steps, '[shown("plan"), isBound("plan"), error]'), ['opus', True, 'invalid-model'])
+
+    def test_folding_a_locked_row_saves_nothing_and_keeps_no_text(self):
+        steps = ('refresh(); reply(stateOf({...ROLES, code2: role("claude", "", "high")})); reply({ok: true, usage: []});'
+                 'toggle("code2"); type("code2", "x"); setSecondCoder(false); toggle("plan");')
+        self.assertEqual(self.check(steps, f'[{self.SET_ROLES}, shown("code2"), isBound("code2"), unfolded()]'),
+                         [0, '', True, ['plan']])
+
+    def test_no_line_unfolds_while_the_recommendation_is_pending(self):
+        self.assertEqual(self.check('recommend(); toggle("plan");', 'unfolded()'), [])
 
 
 if __name__ == '__main__':

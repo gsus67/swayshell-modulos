@@ -57,6 +57,46 @@ function needsModelNote(agents, role) {
     return findAgent(agents, role.agent)?.effortInModel === true && role.model === "";
 }
 
+// Los papeles se muestran plegados y solo uno desplegado a la vez: pulsar otro lo cambia; pulsar el mismo lo pliega.
+function toggledRole(openRole, roleId) {
+    return openRole === roleId ? "" : roleId;
+}
+
+// Resumen de la línea plegada: "Agente · modelo · esfuerzo" (`role` es lo vigente).
+function roleSummary(language, agents, role) {
+    if (role.agent === "")
+        return "";
+    const name = findAgent(agents, role.agent)?.name ?? role.agent;
+    return [name, shownModel(role) || Words.t(language, "default_model"), role.effort].join(" · ");
+}
+
+// ¿Lleva la línea la marca de aviso? Lo que solo se lee al desplegarla: advertencias o falta de modelo.
+function roleMarked(agents, warnings, role, roleId) {
+    return warnings.some(row => row.role === roleId) || needsModelNote(agents, role);
+}
+
+function roleAccessibleName(language, roleId, summary, marked) {
+    const parts = [Words.code(language, "role_", roleId), summary];
+    if (marked)
+        parts.push(Words.t(language, "has_warnings"));
+    return parts.join(", ");
+}
+
+function modelLabel(language, roleId) {
+    return Words.t(language, "model_for", {role: Words.code(language, "role_", roleId)});
+}
+
+// Conmutador del segundo programador: encendido se ve también sin color.
+function secondCoderLabel(language, on) {
+    return (on ? "✓ " : "") + Words.t(language, "role_code2");
+}
+
+// Desplazamiento mínimo para que se vea lo que se enfoca; si es más alto que la vista, se ve su comienzo.
+function revealedY(contentY, viewHeight, contentHeight, itemY, itemHeight) {
+    const shown = Math.min(itemY, Math.max(contentY, itemY + itemHeight - viewHeight));
+    return Math.max(0, Math.min(shown, contentHeight - viewHeight));
+}
+
 // Línea de uso de un agente: vacía si aún no hay datos y no se está leyendo.
 function usageLine(language, usage, agentId, loading) {
     const row = usage[agentId];
@@ -85,15 +125,15 @@ function banner(language, error, notice, terminal, configInvalid, terminalName) 
 // enlazar el campo (typedAgent; no se vuelve a anotar hasta enlazarlo otra vez). Mientras nadie teclea, el campo SIGUE
 // lo vigente (shownModel). Teclear lo desengancha: lo tecleado se conserva (Actualizar, el guardado de otro papel o el
 // rechazo de un guardado que no cambiaba de agente no lo borran) y es lo que se guarda al salir del campo o al pulsar un
-// esfuerzo o el mismo agente. Vuelve a seguir lo vigente por seis vías, y solo por ellas: (1) se cambia de agente
+// esfuerzo o el mismo agente. Vuelve a seguir lo vigente por siete vías, y solo por ellas: (1) se cambia de agente
 // (changesAgent): lo tecleado se descarta y lo enviado es "", que es lo que el campo pasa a mostrar; (2) el backend
 // confirma el guardado de ese papel y no se ha vuelto a teclear desde que se envió (followsSaved); (3) se sale del campo
 // sin cambio respecto de lo vigente y sin guardado pendiente (unchangedAction); (4) termina una orden y lo vigente es
 // otro agente que aquel para el que se tecleó (ownsTyped), porque el cambio de agente se rechazó o no arrancó, o
 // Actualizar trae otro agente: lo tecleado se descarta y el campo se enlaza en ese mismo momento; (5) una recomendación
 // sustituye los papeles (rolesReplaced): el campo enseña lo recomendado, sea cual sea el agente; (6) la fila se oculta o
-// reaparece (Programar 2). Lo que se teclee
-// después es del agente vigente. Así, mientras el campo tiene texto tecleado, lo vigente es siempre el agente para el
+// reaparece (segundo programador); (7) se pliega el papel: antes se trata como al salir del campo (lo que se rechace
+// después no queda escondido en él). Lo que se teclee después es del agente vigente. Así, mientras el campo tiene texto tecleado, lo vigente es siempre el agente para el
 // que se tecleó, y nada tecleado para un agente se guarda con otro.
 
 // ¿Lo tecleado en el campo vale para el agente vigente? Sí si el campo sigue lo vigente (`typedAgent` vacío) o se
