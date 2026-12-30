@@ -290,7 +290,11 @@ TestCase {
         compare(Probe.processes, 0, "el widget creó un Process");
         compare(Probe.fileViews, 0, "el widget creó un FileView");
         verify(!hasTimer(widget), "el widget declara un Timer");
+        compare(widget.icon, "\udb80\ude10");
+        Icons.useNerd = false;
         compare(widget.icon, Icons.glyph("system"));
+        Icons.useNerd = true;
+        compare(widget.icon, "\udb80\ude10");
         compare(widget.tooltip, "Pantalla Thermalright");
         widget.destroy();
         wait(100);
