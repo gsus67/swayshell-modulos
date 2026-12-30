@@ -1,6 +1,6 @@
 import QtQuick
 import qs.core
-import "Text.js" as Words
+import "core/ui/Text.js" as Words
 
 BarModule {
     icon: Icons.glyph("terminal")

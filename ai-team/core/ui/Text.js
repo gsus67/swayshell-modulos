@@ -1,8 +1,8 @@
 .pragma library
 
 // Textos del módulo: los módulos externos no pueden añadir claves al catálogo del shell.
-// es y en deben tener exactamente las mismas claves (lo vigila tests/test_module.py, que lee este objeto
-// como JSON: por eso las claves van entre comillas).
+// es y en deben tener exactamente las mismas claves (lo vigila la prueba del módulo de cada sistema, que lee
+// este objeto como JSON: por eso las claves van entre comillas).
 const messages = {
     "es": {
         "bar_hint": "AI Team: agentes de IA en la terminal",
@@ -17,7 +17,7 @@ const messages = {
         "effort_needs_model": "Este agente incluye el esfuerzo en el nombre del modelo: sin modelo, el esfuerzo no se aplica.",
         "saved": "Guardado.",
         "opened": "Abierto en la terminal.",
-        "no_terminal": "Falta foot: instálalo desde los repositorios de Fedora para abrir agentes.",
+        "no_terminal": "Falta {terminal}: instálalo para abrir agentes.",
         "config_invalid": "Los papeles guardados no eran válidos; se muestran los valores por defecto.",
         "role_plan": "Planificar",
         "role_code": "Programar",
@@ -35,7 +35,7 @@ const messages = {
         "error_invalid_effort": "Ese esfuerzo no existe para el agente elegido.",
         "error_write_failed": "No se pudo guardar la configuración.",
         "error_not_installed": "Ese agente no está instalado.",
-        "error_no_terminal": "Falta foot para abrir la terminal.",
+        "error_no_terminal": "Falta {terminal} para abrir la terminal.",
         "error_role_other_agent": "El papel usa otro agente.",
         "error_launch_failed": "No se pudo abrir la terminal.",
         "error_unreadable": "No se pudo leer la respuesta del módulo.",
@@ -56,7 +56,7 @@ const messages = {
         "effort_needs_model": "This agent puts the effort in the model name: without a model, the effort is not applied.",
         "saved": "Saved.",
         "opened": "Opened in the terminal.",
-        "no_terminal": "foot is missing: install it from the Fedora repositories to open agents.",
+        "no_terminal": "{terminal} is missing: install it to open agents.",
         "config_invalid": "The saved roles were not valid; defaults are shown.",
         "role_plan": "Plan",
         "role_code": "Code",
@@ -74,7 +74,7 @@ const messages = {
         "error_invalid_effort": "That effort does not exist for the chosen agent.",
         "error_write_failed": "The settings could not be saved.",
         "error_not_installed": "That agent is not installed.",
-        "error_no_terminal": "foot is missing, so the terminal cannot be opened.",
+        "error_no_terminal": "{terminal} is missing, so the terminal cannot be opened.",
         "error_role_other_agent": "The role uses another agent.",
         "error_launch_failed": "The terminal could not be opened.",
         "error_unreadable": "The module's reply could not be read.",
@@ -92,8 +92,8 @@ function t(language, key, values) {
 }
 
 // Código estable del backend (con guiones) -> clave de texto.
-function code(language, prefix, value) {
-    return t(language, prefix + String(value).replace(/-/g, "_"));
+function code(language, prefix, value, values) {
+    return t(language, prefix + String(value).replace(/-/g, "_"), values);
 }
 
 function usageState(language, state) {

@@ -1,9 +1,9 @@
 .pragma library
 
-// Lógica pura de Backend.qml (sin Qt ni estado), para poder probarla fuera del shell.
+// Lógica pura de la conexión con el backend (sin Qt ni estado), para poder probarla fuera del sistema.
 
 // Códigos de error que fija esta interpretación (los demás llegan del backend). Van declarados aquí, uno por
-// constante, para que tests/test_module.py compruebe que cada uno tiene su texto en Text.js.
+// constante, para que la prueba del módulo compruebe que cada uno tiene su texto en Text.js.
 const ABORTED = "aborted";
 const UNREADABLE = "unreadable";
 
@@ -28,6 +28,7 @@ function interpret(command, code, data) {
         if (!Array.isArray(result.agents) || !isObject(result.roles))
             return {error: UNREADABLE};
         return {agents: result.agents, roles: result.roles, terminal: result.terminal === true,
+            terminalName: typeof result.terminalName === "string" ? result.terminalName : "",
             configInvalid: result.configInvalid === true, loaded: true};
     }
     if (command === "usage") {
