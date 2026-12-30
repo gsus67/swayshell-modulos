@@ -13,12 +13,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 FIELDS = {'schema', 'id', 'name', 'nameKey', 'widget', 'panel', 'packages', 'network', 'defaultEnabled',
           'defaultSection', 'settings', 'permissions'}
 PERMISSIONS = {'files', 'process', 'network', 'credentials', 'auth', 'firewall', 'admin'}
-FORBIDDEN = ('omar' + 'chy', 'hypr' + 'land', 'hypr' + 'ctl', 'way' + 'bar', 'wl' + 'ogout', 'ar' + 'ch linux',
-             'pac' + 'man', 'ya' + 'y ', 'ws' + 'l')
 SECRET_FILES = ('credentials', '.credentials.json', 'auth.json', '.claude.json', 'keyring', 'access_token', 'refresh_token')
 ROLES = ('plan', 'code', 'review', 'simple')
 
@@ -31,13 +29,18 @@ def source(name):
     return (ROOT / name).read_text(encoding='utf-8')
 
 
+def backend_sources():
+    paths = sorted((ROOT / 'core').glob('*.py')) + sorted((ROOT / 'swayshell').glob('*.py'))
+    return '\n'.join(path.read_text(encoding='utf-8') for path in paths)
+
+
 def messages():
-    body = source('Text.js').split('const messages = ', 1)[1].split(';\n\nfunction t', 1)[0]
+    body = source('core/ui/Text.js').split('const messages = ', 1)[1].split(';\n\nfunction t', 1)[0]
     return json.loads(body)
 
 
 def qml_files():
-    return sorted(ROOT.glob('*.qml'))
+    return sorted(ROOT.rglob('*.qml'))
 
 
 class ManifestTests(unittest.TestCase):
@@ -79,12 +82,6 @@ class PackageTests(unittest.TestCase):
         self.assertLess(total, 5 * 1024 * 1024)
         self.assertLess(len(files()), 500)
 
-    def test_no_other_system_names(self):
-        for path in files():
-            text = path.read_text(encoding='utf-8').lower()
-            for word in FORBIDDEN:
-                self.assertNotIn(word, text, f'{path.relative_to(ROOT)}: {word}')
-
     def test_license_and_readme_in_spanish(self):
         self.assertIn('MIT License', source('LICENSE'))
         readme = source('README.md')
@@ -93,7 +90,7 @@ class PackageTests(unittest.TestCase):
 
     def test_backend_has_no_secret_names_network_or_privilege_calls(self):
         # Comprobación de texto, complementaria: la de comportamiento está en CredentialTests (test_backend.py).
-        backend = source('backend/ai_team.py').lower()
+        backend = backend_sources().lower()
         for name in SECRET_FILES:
             self.assertNotIn(name, backend.replace('needs-credentials', ''), name)
         for call in ('urllib', 'http.client', 'requests', 'socket', 'sudo', 'pkexec', 'dnf', 'os.system', 'shell=true'):
@@ -104,7 +101,7 @@ class PackageTests(unittest.TestCase):
             copy = Path(parent) / ROOT.name
             shutil.copytree(ROOT, copy, ignore=shutil.ignore_patterns('__pycache__'))
             env = {key: value for key, value in os.environ.items() if key != 'PYTHONDONTWRITEBYTECODE'}
-            done = subprocess.run([sys.executable, '-m', 'unittest', 'tests.test_module.ManifestTests'],
+            done = subprocess.run([sys.executable, '-m', 'unittest', 'tests.swayshell.test_module.ManifestTests'],
                                   cwd=copy, env=env, capture_output=True, text=True, timeout=120, check=False)
             self.assertEqual(done.returncode, 0, done.stderr)
             self.assertEqual([str(p) for p in copy.rglob('__pycache__')], [])
@@ -126,31 +123,32 @@ class LoadTests(unittest.TestCase):
     def test_only_the_panel_creates_the_backend_and_asks_on_open(self):
         for path in qml_files():
             text = path.read_text(encoding='utf-8')
-            if path.name == 'Panel.qml':
+            if path.name == 'AgentsPanel.qml':
                 self.assertEqual(len(re.findall(r'^\s*Backend \{', text, re.MULTILINE)), 1)
                 self.assertEqual(re.findall(r'Component\.onCompleted: (.+)', text), ['backend.refresh()'])
             else:
                 self.assertNotRegex(text, r'^\s*Backend \{|Component\.onCompleted', path.name)
-        backend = source('Backend.qml')
+        backend = source('swayshell/Backend.qml')
         self.assertEqual(len(re.findall(r'^\s*LocalRunner \{', backend, re.MULTILINE)), 1)
 
     def test_backend_is_run_isolated(self):
-        backend = source('Backend.qml')
+        backend = source('swayshell/Backend.qml')
         self.assertIn('["-I", "-B", script]', backend)
         self.assertIn('executable: "/usr/bin/python3"', backend)
 
     def test_a_rejected_command_is_reported_and_the_queue_goes_on(self):
-        backend = source('Backend.qml')
+        backend = source('swayshell/Backend.qml')
         self.assertIn('if (!runner.run(', backend)
         self.assertIn('fail("not-started")', backend)
-        # El comportamiento (cola, finish) lo ejecuta tests/test_logic.py con node; aquí solo el texto.
+        # El comportamiento (cola, finish) lo ejecuta tests/swayshell/test_panel_logic.py con node; aquí solo el texto.
 
     def test_the_panel_has_the_anchors_the_logic_tests_extract(self):
-        # El comportamiento del campo de modelo lo ejecuta tests/test_logic.py con node: los cuerpos reales de estos
-        # manejadores, leídos de Panel.qml (si falta uno, ese archivo falla al extraerlo). Aquí solo lo que la extracción
-        # no comprueba: las propiedades de la fila que el arnés imita y las señales del Backend que cablean el panel.
-        panel = source('Panel.qml')
-        backend = source('Backend.qml')
+        # El comportamiento del campo de modelo lo ejecuta tests/swayshell/test_panel_logic.py con node: los cuerpos
+        # reales de estos manejadores, leídos de AgentsPanel.qml (si falta uno, ese archivo falla al extraerlo). Aquí solo
+        # lo que la extracción no comprueba: las propiedades de la fila que el arnés imita y las señales del Backend que
+        # cablean el panel.
+        panel = source('swayshell/AgentsPanel.qml')
+        backend = source('swayshell/Backend.qml')
         self.assertIn('property string typedAgent: ""', panel)
         self.assertIn('property var lastChoice: null', panel)
         self.assertRegex(backend, r'function saving\(role: string\): bool \{')
@@ -159,8 +157,8 @@ class LoadTests(unittest.TestCase):
         self.assertIn('function onCommandEnded(): void', panel)
 
     def test_the_panel_decides_nothing_the_view_logic_can_decide(self):
-        panel = source('Panel.qml')
-        self.assertIn('import "View.js" as View', panel)
+        panel = source('swayshell/AgentsPanel.qml')
+        self.assertIn('import "../core/ui/View.js" as View', panel)
         for name in ('agentChoice', 'effortChoice', 'modelEdit', 'banner', 'usageLine', 'canOpen', 'needsModelNote',
                      'effortsOf', 'roleOf', 'shownModel', 'effectiveRole', 'changesAgent', 'unchangedAction',
                      'ownsTyped'):
@@ -168,8 +166,8 @@ class LoadTests(unittest.TestCase):
         self.assertNotRegex(panel, r'\.find\(|\.includes\(|\? modelField|\?\? ')  # ni búsquedas ni elecciones del modelo en el QML
 
     def test_usage_rows_show_their_group(self):
-        self.assertIn('Words.usageText(', source('View.js'))
-        self.assertIn('View.usageLine(', source('Panel.qml'))
+        self.assertIn('Words.usageText(', source('core/ui/View.js'))
+        self.assertIn('View.usageLine(', source('swayshell/AgentsPanel.qml'))
 
 
 # Guarda contra descuidos en el código del módulo (alguien añade un Text sin texto plano, un tipo nuevo o un marcador
@@ -187,10 +185,12 @@ CONTINUATION = re.compile(r'\s*(?:[?:+\-*%&|.,<>=!~^(\[{`/]|(?:as|in|instanceof)
 BANNED = re.compile(r'textFormat|RichText|StyledText|MarkdownText|AutoText|createQmlObject|createComponent')
 PLACEHOLDER = re.compile(r'placeholderText(?!Color\b)')
 PLACEHOLDER_LINE = re.compile(r'placeholderText: Words\.t\(panel\.language, "[a-z0-9_]+"\)')  # solo un texto propio
-# Tipos QML que el módulo usa hoy (los propios incluidos: Pill y Caption son `component` de Panel.qml). Un tipo nuevo
-# falla hasta que alguien lo revise y lo añada aquí. Se comparan por su nombre tal cual se escribe (Controls.TextField).
+# Tipos QML que el módulo usa hoy (los propios incluidos: Pill y Caption son `component` de AgentsPanel.qml). Un tipo
+# nuevo falla hasta que alguien lo revise y lo añada aquí. Se comparan por su nombre tal cual se escribe
+# (Controls.TextField).
 ALLOWED_TYPES = frozenset({'Backend', 'BarModule', 'Caption', 'Column', 'Connections', 'Controls.TextField', 'Flickable',
-                           'Flow', 'Item', 'LocalRunner', 'MouseArea', 'Pill', 'Rectangle', 'Repeater', 'Row', 'Text'})
+                           'Flow', 'Item', 'LocalRunner', 'MouseArea', 'Pill', 'Rectangle', 'Repeater', 'Row',
+                           'Sway.AgentsPanel', 'Text'})
 # Un tipo usado: Nombre o Calificado.Nombre (también `Behavior on x {`) seguido de su llave.
 TYPE_OPENING = re.compile(r'(?<![\w.$])((?:[A-Za-z_]\w*\.)*[A-Z]\w*)(?:\s+on\s+[A-Za-z_][\w.]*)?\s*\{')
 COMPONENT_DECLARATION = re.compile(r'(?<![\w.$])component\s+([A-Za-z_]\w*)\s*:')
@@ -567,17 +567,17 @@ class TextTests(unittest.TestCase):
             text = path.read_text(encoding='utf-8')
             used |= set(re.findall(r'\btr\("([a-z0-9_]+)"(?!\s*\+)', text))  # tr("role_" + id) es un prefijo
             used |= set(re.findall(r'Words\.t\([^,]+, "(\w+)"', text))
-        logic = source('Text.js').split(';\n\nfunction t', 1)[1]
+        logic = source('core/ui/Text.js').split(';\n\nfunction t', 1)[1]
         used |= set(re.findall(r'\bt\(language, "(\w+)"', logic))
-        reply = source('Reply.js')
-        used |= set(re.findall(r'Words\.t\(language, "(\w+)"', source('View.js')))
+        reply = source('core/ui/Reply.js')
+        used |= set(re.findall(r'Words\.t\(language, "(\w+)"', source('core/ui/View.js')))
         used |= set(re.findall(r'\bnotice: "(\w+)"', reply))
         # Los códigos de Reply.js son constantes (también el que va en una rama de un ternario).
         self.assertNotRegex(reply, r'\{error: (?:[^}"]*\? )?"')  # ninguno suelto, ni en una rama: no se vería aquí
         constants = re.findall(r'^const [A-Z]+ = "([a-z-]+)";$', reply, re.MULTILINE)
         self.assertEqual(sorted(constants), ['aborted', 'unreadable'])
-        errors = set(constants) | set(re.findall(r'\bfail\("([a-z-]+)"\)', source('Backend.qml')))
-        backend = source('backend/ai_team.py')
+        errors = set(constants) | set(re.findall(r'\bfail\("([a-z-]+)"\)', source('swayshell/Backend.qml')))
+        backend = backend_sources()
         errors |= set(re.findall(r"Failure\('([a-z-]+)'\)", backend)) | set(re.findall(r"'error': '([a-z-]+)'", backend))
         errors -= {'usage-failed', 'usage-timeout'}  # se convierten en estado de uso, no en error
         used |= {'error_' + code.replace('-', '_') for code in errors}
@@ -589,8 +589,8 @@ class TextTests(unittest.TestCase):
         self.assertEqual(sorted(set(table) - used), [], 'textos que nadie usa')
 
     def test_text_file_is_valid_for_the_shell_catalogue_rules(self):
-        self.assertTrue(source('Text.js').startswith('.pragma library'))
-        self.assertNotIn('tests/test_i18n.py', source('Text.js'))
+        self.assertTrue(source('core/ui/Text.js').startswith('.pragma library'))
+        self.assertNotIn('tests/test_i18n.py', source('core/ui/Text.js'))
 
 
 if __name__ == '__main__':

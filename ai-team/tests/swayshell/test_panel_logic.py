@@ -1,7 +1,6 @@
-"""Lógica de la interfaz (Reply.js, Text.js, View.js y las funciones de Backend.qml) ejecutada con node.
+"""El cableado QML de SwayShell (las funciones de Backend.qml y los manejadores de AgentsPanel.qml) ejecutado con node.
 
-node es imprescindible: sin él estas pruebas FALLAN (no se omiten), para que la lógica del panel nunca quede sin
-probar sin que se note. En Fedora: `dnf install nodejs`.
+node es imprescindible: sin él estas pruebas FALLAN (no se omiten).
 """
 
 import sys
@@ -10,35 +9,19 @@ sys.dont_write_bytecode = True
 
 import json
 import re
-import shutil
 import subprocess
 import unittest
-from pathlib import Path
 from typing import ClassVar
 
-ROOT = Path(__file__).resolve().parents[1]
-NODE = shutil.which('node')
-# Los .js de QML dependen unos de otros con `.import`: aquí se cargan juntos en un contexto aislado.
-DEPENDS = {'View.js': ['Text.js']}
-# Carga .js de QML (sin `.pragma library` ni `.import`, que no existen fuera de QML) y llama a una de sus funciones.
-LOADER = """
-const vm = require('vm'), fs = require('fs');
-const context = vm.createContext({});
-const strip = text => text.replace(/^\\.pragma library$/m, '').replace(/^\\.import .*$/gm, '');
-const load = (name, code) => vm.runInContext(code, context, {filename: name});
-for (const file of JSON.parse(process.argv[1]))
-    load(file, strip(fs.readFileSync(file, 'utf8')));
-load('Words', 'var Words = typeof t === "function" ? {t, code, usageState, usageText} : undefined;');
-"""
-RUNNER = LOADER + """
-const call = JSON.parse(process.argv[2]);
-process.stdout.write(JSON.stringify(context[call.fn](...call.args)));
-"""
+from tests.node import LOADER, NODE, ROOT, UI, NodeCase
+
+MODULE = ROOT / 'swayshell'
+
 # Backend.qml: se ejecutan sus funciones reales (sin Qt) con propiedades, ejecutor y señal simulados.
 PRELUDE = LOADER + """
 load('Reply', 'var Reply = {interpret, usageLoading};');
 load('state', `
-    var agents = [], roles = {}, usage = {}, terminal = true, configInvalid = false, loaded = false,
+    var agents = [], roles = {}, usage = {}, terminal = true, terminalName = "", configInvalid = false, loaded = false,
         error = "", notice = "", queue = [], current = [], script = "/x/ai_team.py", saved = [], hooks = [], endHooks = [];
     var runner = {busy: false, accept: true, calls: [], run(args) {
         this.calls.push(args);
@@ -53,7 +36,7 @@ const value = code => JSON.parse(vm.runInContext('JSON.stringify(' + code + ')',
 const run = code => vm.runInContext(code, context);
 """
 # El campo de modelo del panel NO se ejecuta con Qt (aquí no hay QML): se ejecutan con node los cuerpos REALES de
-# Panel.qml (onTextEdited, onEditingFinished, los onClicked de agente y esfuerzo, onRoleSaved, onCommandEnded, las
+# AgentsPanel.qml (onTextEdited, onEditingFinished, los onClicked de agente y esfuerzo, onRoleSaved, onCommandEnded, las
 # funciones save, follow, effective y shownModel de la fila y el enlace inicial de `text`), extraídos de su texto, con
 # `backend.saving` y `setRole` del Backend.qml real, sobre un modelo mínimo de los enlaces de Qt:
 #   - `text` empieza enlazado y se reevalúa cuando cambia aquello de lo que depende: `roles` se reasigna o el ejecutor
@@ -61,7 +44,7 @@ const run = code => vm.runInContext(code, context);
 #     cambia lo vigente;
 #   - TECLEAR no rompe el enlace (typeRaw): solo lo rompe una asignación desde JS (`text = valor`);
 #   - Qt.binding(fn) vuelve a enlazar.
-# Además se ejecutan, extraídas del mismo texto, las EXPRESIONES con que Panel.qml decide lo que se ve de cada fila
+# Además se ejecutan, extraídas del mismo texto, las EXPRESIONES con que AgentsPanel.qml decide lo que se ve de cada fila
 # (EXPRS): agente y esfuerzo seleccionados, agente activable, lista de esfuerzos, aviso del modelo y botón de abrir.
 # Es un modelo de esas reglas, no el motor de Qt: la entrega real de señales y de enlaces no se prueba.
 PANEL = """
@@ -127,7 +110,7 @@ function endEditing(id) {
 function effective(id) { return rows[id].roleRow.effective(); }
 function pickEffort(id, effort) { effortClicked(effort, rows[id].roleRow, rows[id].modelField, backend, View); }
 function pickAgent(id, agent) { agentClicked(agents.find(row => row.id === agent), rows[id].roleRow, rows[id].modelField, backend, View); }
-// Lo que ve el usuario en la fila de un papel, calculado con las expresiones de Panel.qml (no con las de la prueba):
+// Lo que ve el usuario en la fila de un papel, calculado con las expresiones de AgentsPanel.qml (no con las de la prueba):
 const agentRow = agent => agents.find(row => row.id === agent);
 function agentSelected(id, agent) { return evaluate('agentSelected', rows[id].roleRow, agentRow(agent)); }
 function agentEnabled(id, agent) { return evaluate('agentEnabled', rows[id].roleRow, agentRow(agent), agentSelected(id, agent)); }
@@ -164,31 +147,31 @@ def qml_block(text, anchor):
     """El cuerpo `{...}` que sigue a `anchor` (regex) en un QML."""
     found = re.search(anchor, text)
     if found is None:
-        raise AssertionError(f'Panel.qml ya no tiene {anchor!r}')
+        raise AssertionError(f'AgentsPanel.qml ya no tiene {anchor!r}')
     return block_from(text, text.index('{', found.end()))
 
 
 def clicked_block(text, word):
-    """El `onClicked: { ... }` de Panel.qml que contiene `word` (hay varios)."""
+    """El `onClicked: { ... }` de AgentsPanel.qml que contiene `word` (hay varios)."""
     for found in re.finditer(r'onClicked: \{', text):
         body = block_from(text, found.end() - 1)
         if word in body:
             return body
-    raise AssertionError(f'Panel.qml ya no tiene un onClicked con {word!r}')
+    raise AssertionError(f'AgentsPanel.qml ya no tiene un onClicked con {word!r}')
 
 
 def qml_expression(text, name, word):
-    """El valor de la propiedad `name:` de Panel.qml que contiene `word` (única; puede seguir en líneas con && o ||)."""
+    """El valor de la propiedad `name:` de AgentsPanel.qml que contiene `word` (única; puede seguir en líneas con && o ||)."""
     pattern = rf'^[ \t]*{name}: ([^\n]*(?:\n[ \t]*(?:&&|\|\|)[^\n]*)*)$'
     found = [match.group(1) for match in re.finditer(pattern, text, re.MULTILINE) if word in match.group(1)]
     if len(found) != 1:
-        raise AssertionError(f'Panel.qml debería tener una sola propiedad `{name}:` con {word!r} y tiene {len(found)}')
+        raise AssertionError(f'AgentsPanel.qml debería tener una sola propiedad `{name}:` con {word!r} y tiene {len(found)}')
     return found[0]
 
 
 def panel_wiring():
-    """PANEL con los cuerpos y las expresiones leídos de Panel.qml (si el QML cambia, la prueba lo ejecuta)."""
-    panel = (ROOT / 'Panel.qml').read_text(encoding='utf-8')
+    """PANEL con los cuerpos y las expresiones leídos de AgentsPanel.qml (si el QML cambia, la prueba lo ejecuta)."""
+    panel = (MODULE / 'AgentsPanel.qml').read_text(encoding='utf-8')
     bodies = {
         'textEdited': qml_block(panel, r'onTextEdited: '),
         'editingFinished': qml_block(panel, r'onEditingFinished: '),
@@ -213,19 +196,9 @@ def panel_wiring():
     return PANEL.replace('__BODIES__', json.dumps(bodies)).replace('__EXPRS__', json.dumps(exprs))
 
 
-def run(file, function, *args):
-    files = [*DEPENDS.get(file, []), file]
-    done = subprocess.run([NODE, '-e', RUNNER, json.dumps([str(ROOT / name) for name in files]),  # noqa: S603
-                           json.dumps({'fn': function, 'args': list(args)})],
-                          capture_output=True, text=True, timeout=60, check=False)
-    if done.returncode != 0:
-        raise AssertionError(done.stderr)
-    return json.loads(done.stdout)
-
-
 def backend_functions():
     """Las funciones de Backend.qml como JS corriente (sin tipos), en el orden del archivo."""
-    text = (ROOT / 'Backend.qml').read_text(encoding='utf-8')
+    text = (MODULE / 'Backend.qml').read_text(encoding='utf-8')
     out = []
     for found in re.finditer(r'^    function (\w+)\(([^)]*)\)(?:: \w+)? \{', text, re.MULTILINE):
         depth, end = 1, found.end()
@@ -238,79 +211,15 @@ def backend_functions():
 
 
 def scenario(steps, result, panel=False):
-    """Ejecuta `steps` (JS) sobre Backend.qml (y, con panel=True, sobre el cableado de Panel.qml) y da `result` como JSON."""
+    """Ejecuta `steps` (JS) sobre Backend.qml (y, con panel=True, sobre el cableado de AgentsPanel.qml) y da `result` como JSON."""
     wiring = f"load('panel', {json.dumps(panel_wiring())});\n" if panel else ''
     program = PRELUDE + wiring + f'run({json.dumps(steps)});\nprocess.stdout.write(JSON.stringify(value({json.dumps(result)})));'
-    files = [str(ROOT / name) for name in ('Text.js', 'View.js', 'Reply.js')]
+    files = [str(UI / name) for name in ('Text.js', 'View.js', 'Reply.js')]
     done = subprocess.run([NODE, '-e', program, json.dumps(files), backend_functions()],  # noqa: S603
                           capture_output=True, text=True, timeout=60, check=False)
     if done.returncode != 0:
         raise AssertionError(done.stderr)
     return json.loads(done.stdout)
-
-
-class NodeCase(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        if not NODE:
-            raise AssertionError('node no está instalado y estas pruebas lo necesitan (Fedora: dnf install nodejs)')
-
-
-STATUS = {'ok': True, 'agents': [{'id': 'claude'}], 'roles': {'plan': {}}, 'terminal': True, 'configInvalid': False}
-
-
-class ReplyTests(NodeCase):
-    def interpret(self, command, code, data):
-        return run('Reply.js', 'interpret', command, code, data if isinstance(data, str) else json.dumps(data))
-
-    def test_status_fills_the_panel_state(self):
-        outcome = self.interpret('status', 0, STATUS)
-        self.assertEqual(outcome, {'agents': [{'id': 'claude'}], 'roles': {'plan': {}}, 'terminal': True,
-                                   'configInvalid': False, 'loaded': True})
-        self.assertFalse(self.interpret('status', 0, {**STATUS, 'terminal': 'yes', 'configInvalid': 1})['terminal'])
-
-    def test_usage_is_indexed_by_agent(self):
-        rows = [{'id': 'codex', 'state': 'ok', 'windows': []}, {'id': 'claude', 'state': 'needs-credentials', 'windows': []}, 7, {}]
-        outcome = self.interpret('usage', 0, {'ok': True, 'usage': rows})
-        self.assertEqual(sorted(outcome['usage']), ['claude', 'codex'])
-
-    def test_set_role_and_launch_report_a_notice(self):
-        self.assertEqual(self.interpret('set-role', 0, {'ok': True, 'roles': {'plan': {}}}), {'roles': {'plan': {}}, 'notice': 'saved'})
-        self.assertEqual(self.interpret('launch', 0, {'ok': True, 'launched': 'claude'}), {'notice': 'opened'})
-
-    def test_backend_error_codes_pass_through(self):
-        self.assertEqual(self.interpret('set-role', 1, {'ok': False, 'error': 'invalid-model'}), {'error': 'invalid-model'})
-        self.assertEqual(self.interpret('launch', 1, {'ok': False}), {'error': 'unreadable'})
-        self.assertEqual(self.interpret('launch', 1, {'ok': False, 'error': 5}), {'error': 'unreadable'})
-
-    def test_cancelled_is_not_called_a_timeout(self):
-        # LocalRunner da -1 tanto por plazo como por pasarse del límite de salida y entrega los datos vacíos.
-        self.assertEqual(self.interpret('usage', -1, ''), {'error': 'aborted'})
-        self.assertEqual(self.interpret('usage', 0, ''), {'error': 'unreadable'})
-        self.assertEqual(self.interpret('status', 1, 'Traceback (most recent call last)'), {'error': 'unreadable'})
-
-    def test_malformed_replies_are_unreadable(self):
-        for command, data in (('status', '[]'), ('status', 'null'), ('status', '7'), ('status', {'ok': True}),
-                              ('status', {**STATUS, 'agents': {}}), ('status', {**STATUS, 'roles': []}),
-                              ('usage', {'ok': True}), ('usage', {'ok': True, 'usage': {}}),
-                              ('set-role', {'ok': True}), ('set-role', {'ok': True, 'roles': []}),
-                              ('', {'ok': True}), ('otra', {'ok': True})):
-            with self.subTest(command=command, data=data):
-                self.assertEqual(self.interpret(command, 0, data), {'error': 'unreadable'})
-
-    def test_every_error_code_it_can_give_has_its_text_in_both_languages(self):
-        for language in ('es', 'en'):
-            for code in ('aborted', 'unreadable'):
-                text = run('Text.js', 'code', language, 'error_', code)
-                self.assertNotEqual(text, 'error_' + code, f'{language}: {code}')  # sin texto, t() devuelve la clave
-
-    def test_usage_loading_counts_the_running_and_the_queued(self):
-        loading = lambda busy, current, queue: run('Reply.js', 'usageLoading', busy, current, queue)
-        self.assertTrue(loading(True, ['usage'], []))
-        self.assertFalse(loading(False, ['usage'], []))  # ya terminó: current solo recuerda la última
-        self.assertTrue(loading(True, ['status'], [['set-role'], ['usage']]))
-        self.assertFalse(loading(True, ['status'], [['set-role']]))
-        self.assertFalse(loading(False, [], []))
 
 
 class BackendQmlTests(NodeCase):
@@ -331,6 +240,11 @@ class BackendQmlTests(NodeCase):
                          [2, 0, True, True])
         steps += 'runner.busy = false; finish(0, JSON.stringify({ok: true, usage: [{id: "codex", state: "ok"}]}));'
         self.assertEqual(scenario(steps, '[Object.keys(usage), Reply.usageLoading(runner.busy, current, queue)]'), [['codex'], False])
+
+    def test_the_terminal_name_of_the_status_reaches_the_panel(self):
+        steps = ('refresh(); runner.busy = false; finish(0, JSON.stringify('
+                 '{ok: true, agents: [], roles: {}, terminal: false, terminalName: "kitty"}));')
+        self.assertEqual(scenario(steps, '[terminal, terminalName]'), [False, 'kitty'])
 
     def test_refresh_clears_the_old_usage_and_message(self):
         steps = 'usage = {codex: {}}; error = "unreadable"; notice = "saved"; refresh();'
@@ -433,7 +347,7 @@ class BackendQmlTests(NodeCase):
 
 
 class ModelFieldTests(NodeCase):
-    """El campo de modelo de cada papel, con la lógica real de View.js y Backend.qml cableada como en Panel.qml."""
+    """El campo de modelo de cada papel, con la lógica real de View.js y Backend.qml cableada como en AgentsPanel.qml."""
 
     def check(self, steps, result):
         return scenario(steps, result, panel=True)
@@ -592,7 +506,7 @@ class ModelFieldTests(NodeCase):
         self.assertEqual(self.check(steps, '[runner.calls.at(-1).slice(3), queue.map(args => args.slice(1))]'),
                          [['set-role', 'plan', 'codex', '', 'high'], [['plan', 'codex', '', 'low']]])
         # Lo que se ve mientras tanto es lo vigente, no lo guardado (lo guardado sigue siendo claude/opus/high). Se calcula
-        # con las expresiones `selected:`, `model:`, `visible:` y `text:` de Panel.qml, no con las de esta prueba.
+        # con las expresiones `selected:`, `model:`, `visible:` y `text:` de AgentsPanel.qml, no con las de esta prueba.
         steps = 'pickAgent("plan", "codex");'
         self.assertEqual(self.check(steps, '[effective("plan"), roles.plan]'),
                          [{'agent': 'codex', 'model': '', 'effort': 'high'}, {'agent': 'claude', 'model': 'opus', 'effort': 'high'}])
@@ -858,161 +772,6 @@ class ModelFieldTests(NodeCase):
                          [False, 'opus-2', ['set-role', 'plan', 'claude', 'opus-2', 'high']])
 
 
-class ViewTests(NodeCase):
-    ROLE: ClassVar[dict] = {'agent': 'claude', 'model': 'opus', 'effort': 'high'}
-    AGENTS: ClassVar[list] = [{'id': 'claude', 'installed': True, 'efforts': ['low', 'high'], 'effortInModel': False},
-              {'id': 'codex', 'installed': True, 'efforts': ['low', 'medium'], 'effortInModel': False},
-              {'id': 'agy', 'installed': False, 'efforts': ['minimal'], 'effortInModel': True},
-              {'id': 'pi', 'installed': True, 'efforts': []}]
-
-    def view(self, function, *args):
-        return run('View.js', function, *args)
-
-    def test_the_banner_has_an_order_of_importance(self):
-        banner = lambda *args: self.view('banner', *args)
-        self.assertEqual(banner('es', '', '', True, False), {'visible': False, 'isError': False, 'text': ''})
-        self.assertEqual(banner('es', 'invalid-model', 'saved', False, True),
-                         {'visible': True, 'isError': True, 'text': 'Modelo no válido: usa letras, números y . _ : / -'})
-        self.assertEqual(banner('en', '', 'saved', False, True), {'visible': True, 'isError': False, 'text': 'Saved.'})
-        self.assertEqual(banner('en', '', '', False, True)['text'], 'foot is missing: install it from the Fedora repositories to open agents.')
-        self.assertEqual(banner('en', '', '', True, True)['text'], 'The saved roles were not valid; defaults are shown.')
-        self.assertEqual(banner('es', 'not-started', '', True, False)['text'], 'No se pudo iniciar la operación; inténtalo de nuevo.')
-
-    def test_the_usage_line(self):
-        line = lambda language, usage, loading: self.view('usageLine', language, usage, 'codex', loading)
-        self.assertEqual(line('es', {}, True), 'Leyendo uso…')
-        self.assertEqual(line('es', {}, False), '')
-        self.assertEqual(line('en', {'codex': {'state': 'usage-failed', 'windows': []}}, False), 'Usage could not be read.')
-        rows = [{'label': '5h', 'used': 41, 'resetMinutes': None}]
-        self.assertEqual(line('es', {'codex': {'state': 'ok', 'windows': rows}}, True), '5 h: 41 % usado')
-
-    def test_the_kept_effort_is_the_nearest_the_new_agent_accepts(self):
-        kept = lambda agent, effort: self.view('keptEffort', self.AGENTS, agent, effort)
-        self.assertEqual(kept('codex', 'low'), 'low')
-        self.assertEqual(kept('claude', 'medium'), 'high')  # no lo admite: high si lo hay
-        self.assertEqual(kept('agy', 'high'), 'minimal')  # si no, el primero
-        self.assertEqual(kept('pi', 'high'), 'high')  # sin lista, el que había
-        self.assertEqual(kept('nadie', 'low'), 'low')
-
-    def test_which_agents_can_be_opened(self):
-        can = lambda agent, terminal: self.view('canOpen', self.AGENTS, agent, terminal)
-        self.assertTrue(can('claude', True))
-        self.assertFalse(can('claude', False))
-        self.assertFalse(can('agy', True))
-        self.assertFalse(can('nadie', True))
-
-    def test_the_effort_note_only_shows_for_agents_that_need_a_model(self):
-        note = lambda agent, model: self.view('needsModelNote', self.AGENTS, {'agent': agent, 'model': model})
-        self.assertTrue(note('agy', ''))
-        self.assertFalse(note('agy', 'gemini'))
-        self.assertFalse(note('claude', ''))
-        self.assertFalse(note('nadie', ''))
-
-    def test_missing_or_odd_roles_do_not_break_the_panel(self):
-        self.assertEqual(self.view('roleOf', {}, 'plan'), {'agent': '', 'model': '', 'effort': ''})
-        self.assertEqual(self.view('roleOf', {'plan': 5}, 'plan'), {'agent': '', 'model': '', 'effort': ''})
-        self.assertEqual(self.view('roleOf', {'plan': self.ROLE}, 'plan'), self.ROLE)
-        self.assertEqual(self.view('shownModel', self.ROLE), 'opus')
-        self.assertEqual(self.view('shownModel', {'model': 7}), '')
-        self.assertEqual(self.view('shownModel', self.view('roleOf', {}, 'plan')), '')
-        # El campo enseña el modelo de lo vigente: con un guardado en vuelo, el del último envío y no el guardado.
-        sent = {'role': 'plan', 'agent': 'codex', 'model': '', 'effort': 'high'}
-        self.assertEqual(self.view('shownModel', self.view('effectiveRole', self.ROLE, True, sent)), '')
-        self.assertEqual(self.view('shownModel', self.view('effectiveRole', self.ROLE, False, sent)), 'opus')
-        self.assertEqual(self.view('effortsOf', self.AGENTS, 'nadie'), [])
-        self.assertEqual(self.view('effortsOf', self.AGENTS, 'codex'), ['low', 'medium'])
-
-    def test_choosing_an_agent_keeps_the_model_only_for_the_same_agent(self):
-        choice = lambda agent, typed: self.view('agentChoice', self.AGENTS, self.ROLE, 'plan', agent, typed)
-        self.assertEqual(choice('claude', 'tecleado'), {'role': 'plan', 'agent': 'claude', 'model': 'tecleado', 'effort': 'high'})
-        self.assertEqual(choice('codex', 'tecleado'), {'role': 'plan', 'agent': 'codex', 'model': '', 'effort': 'low'})  # high no existe en codex
-
-    def test_choosing_an_effort_saves_what_the_field_shows(self):
-        self.assertEqual(self.view('effortChoice', self.ROLE, 'plan', 'sin guardar', 'low'),
-                         {'role': 'plan', 'agent': 'claude', 'model': 'sin guardar', 'effort': 'low'})
-
-    def test_finishing_the_edit_saves_only_a_change(self):
-        self.assertIsNone(self.view('modelEdit', self.ROLE, 'plan', 'opus'))
-        self.assertEqual(self.view('modelEdit', self.ROLE, 'plan', 'otro'),
-                         {'role': 'plan', 'agent': 'claude', 'model': 'otro', 'effort': 'high'})
-        self.assertEqual(self.view('modelEdit', self.ROLE, 'plan', '')['model'], '')  # vaciarlo es un cambio
-
-    def test_the_current_value_of_a_role_is_the_last_one_sent_while_its_save_is_pending(self):
-        sent = {'role': 'plan', 'agent': 'codex', 'model': 'opus-2', 'effort': 'low'}
-        self.assertEqual(self.view('effectiveRole', self.ROLE, True, sent), {'agent': 'codex', 'model': 'opus-2', 'effort': 'low'})
-        self.assertEqual(self.view('effectiveRole', self.ROLE, False, sent), self.ROLE)  # terminado: manda lo guardado
-        self.assertEqual(self.view('effectiveRole', self.ROLE, True, None), self.ROLE)  # nada enviado desde el panel
-        self.assertEqual(self.view('effectiveRole', self.ROLE, True, 'x'), self.ROLE)
-        # modelEdit contra lo vigente: volver al modelo guardado mientras otro está en vuelo SÍ es un cambio.
-        pending = self.view('effectiveRole', self.ROLE, True, sent)
-        self.assertEqual(self.view('modelEdit', pending, 'plan', 'opus'),
-                         {'role': 'plan', 'agent': 'codex', 'model': 'opus', 'effort': 'low'})
-        self.assertIsNone(self.view('modelEdit', pending, 'plan', 'opus-2'))  # lo ya enviado no se envía otra vez
-
-    def test_only_a_choice_that_changes_the_agent_drops_what_was_typed(self):
-        choice = lambda agent: self.view('agentChoice', self.AGENTS, self.ROLE, 'plan', agent, 'tecleado')
-        changes = lambda agent: self.view('changesAgent', self.ROLE, choice(agent))
-        self.assertTrue(changes('codex'))
-        self.assertEqual(choice('codex')['model'], '')  # y lo enviado es vacío: lo que el campo pasa a mostrar
-        self.assertFalse(changes('claude'))  # el mismo agente: se guarda lo que muestra el campo
-        self.assertEqual(choice('claude')['model'], 'tecleado')
-        # Las elecciones parten de lo vigente: agente nuevo + esfuerzo, y esfuerzo + agente nuevo.
-        sent = {'agent': 'codex', 'model': '', 'effort': 'high'}
-        self.assertEqual(self.view('effortChoice', sent, 'plan', '', 'low'),
-                         {'role': 'plan', 'agent': 'codex', 'model': '', 'effort': 'low'})
-        low = {'agent': 'claude', 'model': 'opus', 'effort': 'low'}
-        self.assertEqual(self.view('agentChoice', self.AGENTS, low, 'plan', 'codex', 'opus')['effort'], 'low')
-
-    def test_leaving_the_field_unchanged_follows_the_saved_value_only_without_a_pending_save(self):
-        self.assertEqual(self.view('unchangedAction', False), 'follow')
-        self.assertEqual(self.view('unchangedAction', True), 'adopt')
-
-    def test_only_the_named_role_is_saved(self):
-        self.assertTrue(self.view('followsSaved', 'plan', 'plan', 0, 0))
-        self.assertTrue(self.view('followsSaved', 'plan', 'plan', 3, 3))
-        self.assertFalse(self.view('followsSaved', 'plan', 'code', 0, 0))
-        self.assertFalse(self.view('followsSaved', '', 'plan', 0, 0))  # el aviso vacío no reinicia ningún campo
-        self.assertFalse(self.view('followsSaved', '', '', 0, 0))
-
-    def test_what_was_typed_is_only_for_the_agent_it_was_typed_for(self):
-        self.assertTrue(self.view('ownsTyped', self.ROLE, ''))  # nadie tecleó: el campo sigue lo vigente
-        self.assertTrue(self.view('ownsTyped', self.ROLE, 'claude'))  # tecleado para el agente vigente
-        self.assertFalse(self.view('ownsTyped', self.ROLE, 'codex'))  # tecleado para otro: no vale para este
-
-    def test_typing_after_sending_the_save_keeps_the_new_text(self):
-        self.assertFalse(self.view('followsSaved', 'plan', 'plan', 4, 3))  # se tecleó tras enviar: lo guardado es lo anterior
-
-
-class TextLogicTests(NodeCase):
-    def test_placeholders_and_missing_keys(self):
-        self.assertEqual(run('Text.js', 't', 'en', 'used', {'label': '5 h', 'used': 41}), '5 h: 41 % used')
-        self.assertEqual(run('Text.js', 't', 'xx', 'saved', None), 'Guardado.')  # idioma desconocido: español
-        self.assertEqual(run('Text.js', 't', 'en', 'no_such_key', None), 'no_such_key')
-        self.assertEqual(run('Text.js', 't', 'en', 'used', {'label': '$&'}), '$&: {used} % used')
-
-    def test_backend_codes_become_texts(self):
-        self.assertEqual(run('Text.js', 'code', 'en', 'error_', 'not-started'), 'The operation could not be started; try again.')
-        self.assertEqual(run('Text.js', 'code', 'es', 'error_', 'aborted'),
-                         'La operación se canceló: tardó demasiado o devolvió demasiada salida.')
-        self.assertEqual(run('Text.js', 'usageState', 'en', 'needs-credentials'),
-                         'Usage unavailable: it would need reading the access token, which this module does not do.')
-        self.assertEqual(run('Text.js', 'usageState', 'es', 'usage-failed'), 'No se pudo leer el uso.')
-
-    def test_durations(self):
-        self.assertEqual([run('Text.js', 'duration', value) for value in (0, 59, 90, 1500, 2880)],
-                         ['1 min', '59 min', '1 h 30 min', '1 d 1 h', '2 d 0 h'])
-
-    def test_antigravity_groups_are_told_apart(self):
-        rows = [{'label': '5h', 'used': 20, 'resetMinutes': 90, 'group': 'Gemini Models'},
-                {'label': '5h', 'used': 5, 'resetMinutes': None, 'group': 'Claude and GPT models'}]
-        text = run('Text.js', 'usageText', 'en', rows)
-        self.assertEqual(text, 'Gemini Models 5 h: 20 % used (resets in 1 h 30 min)\nClaude and GPT models 5 h: 5 % used')
-        self.assertEqual(len(set(text.splitlines())), 2)
-
-    def test_ungrouped_windows_share_a_line(self):
-        rows = [{'label': '5h', 'used': 41, 'resetMinutes': None}, {'label': '7d', 'used': 7, 'resetMinutes': 2880}]
-        self.assertEqual(run('Text.js', 'usageText', 'es', rows), '5 h: 41 % usado · 7 d: 7 % usado (reinicia en 2 d 0 h)')
-
-
 if __name__ == '__main__':
     unittest.main()
+
