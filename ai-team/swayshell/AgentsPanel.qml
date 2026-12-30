@@ -52,6 +52,10 @@ Item {
             if (pill.enabled)
                 pill.clicked();
         }
+        function press(event): void {
+            if (!event.isAutoRepeat)
+                pill.activate();
+        }
         implicitWidth: caption.implicitWidth + 2 * Theme.spacing
         implicitHeight: Theme.bodyFontSize + Theme.spacing
         radius: Theme.controlRadius
@@ -66,9 +70,9 @@ Item {
         Accessible.checked: pill.selected
         Accessible.onPressAction: pill.activate()
         Accessible.onToggleAction: pill.activate()
-        Keys.onReturnPressed: pill.activate()
-        Keys.onEnterPressed: pill.activate()
-        Keys.onSpacePressed: pill.activate()
+        Keys.onReturnPressed: event => pill.press(event)
+        Keys.onEnterPressed: event => pill.press(event)
+        Keys.onSpacePressed: event => pill.press(event)
         Text {
             textFormat: Text.PlainText
             id: caption
@@ -277,8 +281,26 @@ Item {
                             roleRow.follow();
                     }
 
+                    function open(): void {
+                        const edited = View.modelEdit(roleRow.effective(), roleRow.modelData, modelField.text) !== null;
+                        roleRow.commit();
+                        if (View.opensAfterCommit(edited, backend.saving(roleRow.modelData)))
+                            backend.openAgent(roleRow.effective().agent, roleRow.modelData);
+                    }
+
+                    property bool unfolding: false
+                    function showUnfolded(): void {
+                        roleRow.unfolding = false;
+                        panel.reveal(roleRow);
+                    }
+                    onHeightChanged: {
+                        if (roleRow.unfolding)
+                            Qt.callLater(roleRow.showUnfolded);
+                    }
+
                     readonly property bool expanded: panel.openRole === roleRow.modelData
                     onExpandedChanged: {
+                        roleRow.unfolding = roleRow.expanded;
                         if (!roleRow.expanded) {
                             roleRow.commit();
                             roleRow.follow();
@@ -303,9 +325,15 @@ Item {
                             function toggle(): void {
                                 if (roleRow.locked)
                                     return;
+                                line.forceActiveFocus();
                                 panel.openRole = View.toggledRole(panel.openRole, roleRow.modelData);
                             }
+                            function press(event): void {
+                                if (!event.isAutoRepeat)
+                                    line.toggle();
+                            }
                             radius: Theme.controlRadius
+                            opacity: line.enabled ? 1 : 0.5
                             color: lineArea.containsMouse && line.enabled ? Theme.barHover : Theme.surface
                             border.color: Theme.text
                             border.width: line.activeFocus ? 2 * Theme.borderWidth : 0
@@ -317,9 +345,9 @@ Item {
                             Accessible.checked: roleRow.expanded
                             Accessible.onPressAction: line.toggle()
                             Accessible.onToggleAction: line.toggle()
-                            Keys.onReturnPressed: line.toggle()
-                            Keys.onEnterPressed: line.toggle()
-                            Keys.onSpacePressed: line.toggle()
+                            Keys.onReturnPressed: event => line.press(event)
+                            Keys.onEnterPressed: event => line.press(event)
+                            Keys.onSpacePressed: event => line.press(event)
 
                             Text {
                                 textFormat: Text.PlainText
@@ -341,12 +369,21 @@ Item {
                             }
                             Text {
                                 textFormat: Text.PlainText
-                                anchors {
-                                    left: roleName.right; right: warningMark.left; verticalCenter: parent.verticalCenter
-                                    leftMargin: Theme.spacing; rightMargin: Theme.spacing / 2
-                                }
+                                id: summaryHead
+                                anchors { left: roleName.right; leftMargin: Theme.spacing; verticalCenter: parent.verticalCenter }
+                                width: Math.min(implicitWidth,
+                                    Math.max(0, warningMark.x - x - summaryEffort.implicitWidth - Theme.spacing / 2))
                                 elide: Text.ElideRight
-                                text: roleRow.summary
+                                text: View.summaryHead(panel.language, backend.agents, roleRow.effective())
+                                color: Theme.muted
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.labelFontSize
+                            }
+                            Text {
+                                textFormat: Text.PlainText
+                                id: summaryEffort
+                                anchors { left: summaryHead.right; verticalCenter: parent.verticalCenter }
+                                text: View.summaryEffort(roleRow.effective())
                                 color: Theme.muted
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.labelFontSize
@@ -376,7 +413,7 @@ Item {
                             label: panel.tr("open")
                             enabled: !backend.saving(roleRow.modelData)
                                 && View.canOpen(backend.agents, roleRow.effective().agent, backend.terminal)
-                            onClicked: backend.openAgent(roleRow.effective().agent, roleRow.modelData)
+                            onClicked: roleRow.open()
                         }
                     }
                     Column {

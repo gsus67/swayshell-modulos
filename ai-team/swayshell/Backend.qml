@@ -68,6 +68,11 @@ Item {
         send(role === "" ? ["launch", agent] : ["launch", agent, "--role", role]);
     }
 
+    function dropLaunch(args): void {
+        if (args[0] === "set-role")
+            queue = queue.filter(other => other[0] !== "launch" || other[3] !== args[1]);
+    }
+
     function send(args): void {
         queue = queue.concat([args]);
         next();
@@ -80,6 +85,7 @@ Item {
         queue = queue.slice(1);
         if (!runner.run(["-I", "-B", script].concat(current))) {
             fail("not-started");
+            dropLaunch(current);
             current = [];
             commandEnded();
             next();
@@ -90,6 +96,7 @@ Item {
         const outcome = Reply.interpret(current.length > 0 ? current[0] : "", code, data);
         if (outcome.error !== undefined) {
             fail(outcome.error);
+            dropLaunch(current);
         } else {
             if (outcome.agents !== undefined)
                 agents = outcome.agents;

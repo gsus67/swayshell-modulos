@@ -62,12 +62,26 @@ function toggledRole(openRole, roleId) {
     return openRole === roleId ? "" : roleId;
 }
 
-// Resumen de la línea plegada: "Agente · modelo · esfuerzo" (`role` es lo vigente).
-function roleSummary(language, agents, role) {
+// Resumen de la línea plegada: "Agente · modelo · esfuerzo" (`role` es lo vigente). Va en dos trozos para que, si no
+// cabe, se recorte el primero (el modelo) y el esfuerzo se vea siempre.
+function summaryHead(language, agents, role) {
     if (role.agent === "")
         return "";
     const name = findAgent(agents, role.agent)?.name ?? role.agent;
-    return [name, shownModel(role) || Words.t(language, "default_model"), role.effort].join(" · ");
+    return [name, shownModel(role) || Words.t(language, "default_model")].join(" · ");
+}
+
+function summaryEffort(role) {
+    return role.agent === "" ? "" : " · " + role.effort;
+}
+
+function roleSummary(language, agents, role) {
+    return summaryHead(language, agents, role) + summaryEffort(role);
+}
+
+// Abrir un papel: si había un modelo a medio escribir (`edited`), solo cuando su guardado ha salido (`saving`).
+function opensAfterCommit(edited, saving) {
+    return !edited || saving;
 }
 
 // ¿Lleva la línea la marca de aviso? Lo que solo se lee al desplegarla: advertencias o falta de modelo.
