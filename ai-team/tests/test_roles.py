@@ -12,9 +12,12 @@ from core.errors import Failure
 
 from tests.fakes import FakeSystem
 
+CODE2 = {'agent': 'codex', 'model': 'gpt-6-luna', 'effort': 'high'}
+PLAN = {'agent': 'codex', 'model': 'x', 'effort': 'low'}
 
-def stored(entries):
-    return json.dumps({'schema': 1, 'roles': entries}).encode()
+
+def stored(entries, **extra):
+    return json.dumps({'schema': 1, 'roles': entries, **extra}).encode()
 
 
 class RolesTests(unittest.TestCase):
@@ -65,6 +68,66 @@ class RolesTests(unittest.TestCase):
         self.system.broken = True
         with self.assertRaisesRegex(Failure, '^write-failed$'):
             roles.set_role(self.system, 'code', 'codex', '', 'high')
+
+    def test_the_second_coder_is_read_only_when_it_is_on(self):
+        for extra in ({}, {'secondCoder': False}):
+            with self.subTest(extra=extra):
+                self.system.files[self.path] = stored({'plan': PLAN, 'code2': CODE2}, **extra)
+                loaded, invalid = roles.load(self.system)
+                self.assertEqual((list(loaded), invalid), (['plan', 'code', 'review', 'simple'], False))
+        self.system.files[self.path] = stored({'plan': PLAN, 'code2': CODE2}, secondCoder=True)
+        self.assertEqual(roles.load(self.system)[0]['code2'], CODE2)
+
+    def test_a_flag_that_is_not_a_boolean_is_off_and_reported(self):
+        for flag in (1, 'true', None):
+            with self.subTest(flag=flag):
+                self.system.files[self.path] = stored({'plan': PLAN, 'code2': CODE2}, secondCoder=flag)
+                loaded, invalid = roles.load(self.system)
+                self.assertEqual(('code2' in loaded, loaded['plan'], invalid), (False, PLAN, True))
+
+    def test_a_broken_second_coder_keeps_the_other_roles(self):
+        for broken in (None, [], {**CODE2, 'effort': 'max'}):
+            with self.subTest(broken=broken):
+                self.system.files[self.path] = stored({'plan': PLAN, 'code2': broken}, secondCoder=True)
+                loaded, invalid = roles.load(self.system)
+                self.assertEqual((loaded['plan'], loaded['code2'], invalid), (PLAN, roles.DEFAULT_SECOND, True))
+
+    def test_the_second_coder_cannot_be_set_while_it_is_off(self):
+        with self.assertRaisesRegex(Failure, '^invalid-role$'):
+            roles.set_role(self.system, 'code2', 'codex', '', 'high')
+        self.assertEqual(self.system.files, {})
+
+    def test_saving_another_role_keeps_the_second_coder(self):
+        roles.set_second_coder(self.system, True, CODE2)
+        self.assertEqual(roles.set_role(self.system, 'plan', 'codex', 'x', 'low')['roles']['code2'], CODE2)
+
+    def test_turning_it_on_twice_keeps_what_was_chosen(self):
+        roles.set_second_coder(self.system, True, CODE2)
+        self.assertEqual(roles.set_second_coder(self.system, True, roles.DEFAULT_SECOND)['code2'], CODE2)
+
+    def test_turning_it_off_hides_it_and_writes_only_if_needed(self):
+        self.assertNotIn('code2', roles.set_second_coder(self.system, False, CODE2))
+        self.assertEqual(self.system.files, {})
+        roles.set_second_coder(self.system, True, CODE2)
+        self.assertNotIn('code2', roles.set_second_coder(self.system, False, CODE2))
+        self.assertNotIn('code2', roles.load(self.system)[0])
+
+    def test_turning_it_off_and_on_recovers_what_was_chosen(self):
+        roles.set_second_coder(self.system, True, roles.DEFAULT_SECOND)
+        roles.set_role(self.system, 'code2', 'codex', 'gpt-6-luna', 'high')
+        roles.set_second_coder(self.system, False, roles.DEFAULT_SECOND)
+        self.assertEqual(roles.set_second_coder(self.system, True, roles.DEFAULT_SECOND)['code2'], CODE2)
+
+    def test_saving_a_role_while_it_is_off_keeps_what_was_chosen(self):
+        roles.set_second_coder(self.system, True, CODE2)
+        roles.set_second_coder(self.system, False, CODE2)
+        self.assertNotIn('code2', roles.set_role(self.system, 'plan', 'codex', 'x', 'low')['roles'])
+        self.assertEqual(roles.set_second_coder(self.system, True, roles.DEFAULT_SECOND)['code2'], CODE2)
+
+    def test_a_failed_write_of_the_second_coder_is_reported(self):
+        self.system.broken = True
+        with self.assertRaisesRegex(Failure, '^write-failed$'):
+            roles.set_second_coder(self.system, True, CODE2)
 
 
 if __name__ == '__main__':

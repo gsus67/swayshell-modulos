@@ -16,9 +16,13 @@ Item {
     property string notice: ""
     property var queue: []
     property var current: []
+    property var warnings: []
     signal roleSaved(string role)
+    signal rolesReplaced()
     signal commandEnded()
     readonly property bool usageLoading: Reply.usageLoading(runner.busy, current, queue)
+    readonly property bool recommending: Reply.pending("recommend", runner.busy, current, queue)
+    readonly property bool switchingSecond: Reply.pending("second-coder", runner.busy, current, queue)
 
     readonly property string script: decodeURIComponent(
         String(Qt.resolvedUrl("ai_team.py")).replace(/^file:[/][/]/, ""))
@@ -47,6 +51,16 @@ Item {
     function setRole(role: string, agent: string, model: string, effort: string): void {
         reset();
         send(["set-role", role, agent, model, effort]);
+    }
+
+    function recommend(): void {
+        reset();
+        send(["recommend"]);
+    }
+
+    function setSecondCoder(enabled: bool): void {
+        reset();
+        send(["second-coder", enabled ? "on" : "off"]);
     }
 
     function openAgent(agent: string, role: string): void {
@@ -91,8 +105,12 @@ Item {
                 configInvalid = outcome.configInvalid;
             if (outcome.loaded !== undefined)
                 loaded = outcome.loaded;
+            if (outcome.warnings !== undefined)
+                warnings = outcome.warnings;
             if (outcome.notice !== undefined)
                 notice = outcome.notice;
+            if (outcome.roles !== undefined && current.length > 0 && current[0] === "recommend")
+                rolesReplaced();
             if (outcome.roles !== undefined && outcome.notice === "saved" && current.length > 1
                     && current[0] === "set-role"
                     && !queue.some(args => args[0] === "set-role" && args[1] === current[1]))
