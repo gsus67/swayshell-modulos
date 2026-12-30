@@ -100,9 +100,21 @@ def bounded(argv, seconds):
     return argv
 
 
+def exited(child, seconds):
+    """Espera a que el principal termine SIN recogerlo (el pidfd se vuelve legible): su PID sigue reservado."""
+    descriptor = os.pidfd_open(child.pid)
+    try:
+        with selectors.DefaultSelector() as selector:
+            selector.register(descriptor, selectors.EVENT_READ)
+            return bool(selector.select(seconds))
+    finally:
+        os.close(descriptor)
+
+
 def stop(child):
-    """Mata el grupo de procesos del hijo (él y lo que haya lanzado), si sigue vivo."""
-    if child.poll() is None:
+    """Mata el grupo de procesos del hijo (él y lo que haya lanzado), aunque el principal ya haya terminado.
+    Solo si no se ha recogido: hasta entonces su PID no se reutiliza y el grupo es seguro el suyo."""
+    if child.returncode is None:  # no usar poll(): recogería el proceso
         try:
             os.killpg(child.pid, signal.SIGKILL)
         except OSError:
@@ -278,7 +290,10 @@ class SwayshellSystem(System):
                             if not chunk:
                                 break
                             output.extend(chunk)
-                    if len(output) > MAX_OUTPUT or child.wait(timeout=max(0.1, deadline - time.monotonic())):
+                    if len(output) > MAX_OUTPUT or not exited(child, max(0.1, deadline - time.monotonic())):
+                        return ''
+                    stop(child)  # antes de recoger el principal: barre lo que haya dejado en segundo plano
+                    if child.wait():
                         return ''
                 finally:
                     stop(child)

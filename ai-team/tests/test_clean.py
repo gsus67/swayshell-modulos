@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 # Las palabras se escriben partidas para que este archivo no se delate a sí mismo.
-NEVER = ('omar' + 'chy', 'hypr' + 'land', 'hypr' + 'ctl', 'way' + 'bar', 'wl' + 'ogout')
+NEVER = ('omar' + 'chy', 'hypr' + 'land', 'hypr' + 'ctl', 'way' + 'bar', 'wl' + 'ogout', 'ya' + 'y ')
 SHELL = 'sw' + 'ayshell'
 OTHER = 'wi' + 'ndows'
 # Palabras de cada sistema: solo dentro de la carpeta que lleva su nombre y de tests/<nombre>/.
@@ -78,6 +78,9 @@ class CleanTreeTests(unittest.TestCase):
             self.assertEqual(violations(root), ['core/a.py: system' + 'd', 'tests/d.py: system' + 'd'])
             (root / SHELL / 'b.py').write_text(NEVER[0], encoding='utf-8')
             self.assertIn(f'{SHELL}/b.py: {NEVER[0]}', violations(root))
+            aur = 'ya' + 'y '  # ayudante de AUR
+            (root / SHELL / 'b.py').write_text(f'{aur}-S x', encoding='utf-8')
+            self.assertIn(f'{SHELL}/b.py: {aur}', violations(root))
 
 
 class CorePurityTests(unittest.TestCase):
