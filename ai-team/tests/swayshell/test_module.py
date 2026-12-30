@@ -13,12 +13,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from core import team
+
 ROOT = Path(__file__).resolve().parents[2]
 FIELDS = {'schema', 'id', 'name', 'nameKey', 'widget', 'panel', 'packages', 'network', 'defaultEnabled',
           'defaultSection', 'settings', 'permissions'}
 PERMISSIONS = {'files', 'process', 'network', 'credentials', 'auth', 'firewall', 'admin'}
 SECRET_FILES = ('credentials', '.credentials.json', 'auth.json', '.claude.json', 'keyring', 'access_token', 'refresh_token')
-ROLES = ('plan', 'code', 'review', 'simple')
+ROLES = ('plan', 'code', 'code2', 'review', 'simple')
 
 
 def files():
@@ -155,13 +157,15 @@ class LoadTests(unittest.TestCase):
         self.assertIn('signal roleSaved(string role)', backend)
         self.assertIn('signal commandEnded()', backend)
         self.assertIn('function onCommandEnded(): void', panel)
+        self.assertIn('signal rolesReplaced()', backend)
+        self.assertIn('function onRolesReplaced(): void', panel)
 
     def test_the_panel_decides_nothing_the_view_logic_can_decide(self):
         panel = source('swayshell/AgentsPanel.qml')
         self.assertIn('import "../core/ui/View.js" as View', panel)
         for name in ('agentChoice', 'effortChoice', 'modelEdit', 'banner', 'usageLine', 'canOpen', 'needsModelNote',
                      'effortsOf', 'roleOf', 'shownModel', 'effectiveRole', 'changesAgent', 'unchangedAction',
-                     'ownsTyped'):
+                     'ownsTyped', 'isActive', 'roleWarnings'):
             self.assertIn(f'View.{name}(', panel)
         self.assertNotRegex(panel, r'\.find\(|\.includes\(|\? modelField|\?\? ')  # ni búsquedas ni elecciones del modelo en el QML
 
@@ -582,6 +586,7 @@ class TextTests(unittest.TestCase):
         errors -= {'usage-failed', 'usage-timeout'}  # se convierten en estado de uso, no en error
         used |= {'error_' + code.replace('-', '_') for code in errors}
         used |= {'role_' + role for role in ROLES}
+        used |= {'warning_' + code.replace('-', '_') for code in team.WARNINGS}
         used |= {'usage_' + code.replace('-', '_').removeprefix('usage_')
                  for code in re.findall(r"'(needs-credentials|unsupported|usage-failed|usage-timeout)'", backend)}
         table = messages()['es']

@@ -11,6 +11,11 @@ function isObject(value) {
     return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+// Los avisos son filas {role, code, other}; lo que no sea un objeto se descarta.
+function warningRows(value) {
+    return Array.isArray(value) ? value.filter(isObject) : [];
+}
+
 // Interpreta la respuesta de una orden del backend. Devuelve {error: código} o los cambios de estado.
 // code === -1 es lo que da LocalRunner al cancelar: por plazo o por superar el límite de salida.
 function interpret(command, code, data) {
@@ -29,7 +34,7 @@ function interpret(command, code, data) {
             return {error: UNREADABLE};
         return {agents: result.agents, roles: result.roles, terminal: result.terminal === true,
             terminalName: typeof result.terminalName === "string" ? result.terminalName : "",
-            configInvalid: result.configInvalid === true, loaded: true};
+            configInvalid: result.configInvalid === true, loaded: true, warnings: warningRows(result.warnings)};
     }
     if (command === "usage") {
         if (!Array.isArray(result.usage))
@@ -41,18 +46,29 @@ function interpret(command, code, data) {
         }
         return {usage: byAgent};
     }
-    if (command === "set-role") {
+    if (command === "set-role" || command === "second-coder" || command === "recommend") {
         if (!isObject(result.roles))
             return {error: UNREADABLE};
-        return {roles: result.roles, notice: "saved"};
+        const warnings = warningRows(result.warnings);
+        // recommend y set-role reescriben roles.json entero; second-coder puede no escribir nada.
+        if (command === "recommend")
+            return {roles: result.roles, warnings: warnings, notice: "recommended", configInvalid: false};
+        if (command === "set-role")
+            return {roles: result.roles, warnings: warnings, notice: "saved", configInvalid: false};
+        return {roles: result.roles, warnings: warnings, notice: "saved"};
     }
     if (command === "launch")
         return {notice: "opened"};
     return {error: UNREADABLE};
 }
 
-// ¿Se está leyendo el uso (en curso o en cola)?
+// ¿Está esa orden en curso o en cola?
+function pending(command, busy, current, queue) {
+    return (busy && current.length > 0 && current[0] === command)
+        || queue.some(args => args[0] === command);
+}
+
+// ¿Se está leyendo el uso?
 function usageLoading(busy, current, queue) {
-    return (busy && current.length > 0 && current[0] === "usage")
-        || queue.some(args => args[0] === "usage");
+    return pending("usage", busy, current, queue);
 }
